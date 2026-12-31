@@ -21,7 +21,13 @@ function dotnum(n) {
   let x = 0, o = ''; for (const c of num(n)) { const g = BITS[c].split(','); g.forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') o += `<circle cx="${x + i + .5}" cy="${j + .5}" r=".39"/>`; })); x += g[0].length + 1; }
   return `<svg class="dotnum" viewBox="0 0 ${x - 1} 8" fill="#fff" role="img" aria-label="${num(n)}">${o}</svg>`;
 }
-const paintHue = (c = '#ff5cc0', c2 = '#6d3bff') => { body.style.setProperty('--c', c); body.style.setProperty('--c2', c2); };
+// each background colour is painted once and faded in over the last; animating the colours themselves repaints the whole page every frame
+function paintHue(c = '#ff5cc0', c2 = '#6d3bff') {
+  if (body.style.getPropertyValue('--c') === c && body.style.getPropertyValue('--c2') === c2) return;
+  body.style.setProperty('--c', c); body.style.setProperty('--c2', c2);
+  const sky = document.createElement('i'); sky.style.setProperty('--c', c); sky.style.setProperty('--c2', c2); $('.aurora').append(sky);
+  sky.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm.matches ? 0 : 700, easing: 'ease-out' }).onfinish = () => { while (sky.previousElementSibling) sky.previousElementSibling.remove(); };
+}
 discs.forEach((d, i) => {
   d.i = i; d.total = d.s.reduce((a, s) => a + s.c, 0);
   d.near = [...new Set(C.links.filter(l => l.includes(i)).map(l => l[0] === i ? l[1] : l[0]))].sort((a, b) => a - b);
