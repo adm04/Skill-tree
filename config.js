@@ -4,6 +4,10 @@ window.SITE = {
   repo: 'https://github.com/unicodef1wn/aiskilltree', // where the catalog comes from
   contributing: 'https://github.com/unicodef1wn/aiskilltree/blob/main/CONTRIBUTING.md',
   contactEmail: 'you@example.com', // used by the "Feature" dialog
+  social: [ // shown under the wheel: add your own, for example { name: 'X', url: 'https://x.com/you' }
+    { name: 'GitHub', url: 'https://github.com/adm04' }
+  ],
+  tuitionSaved: 5518000, // US dollars, figure from the original site. Set to 0 to hide it
   plans: [ // placeholder tiers: set your own prices and wording
     { name: 'Featured Listing', sub: 'For small launches', price: '$XX', color: '#22d3b6',
       points: ['Top spot in one Tools category', 'Custom badge on your card', 'Shown on two matching topics'] },

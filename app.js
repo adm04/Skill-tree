@@ -16,10 +16,10 @@ function shift(c) {
   return '#' + f(0) + f(8) + f(4);
 }
 const ico = n => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const BITS = { 0: '01110,10001,10001,10001,10001,10001,01110', 1: '00100,01100,00100,00100,00100,00100,01110', 2: '01110,10001,00001,00010,00100,01000,11111', 3: '11110,00001,00001,01110,00001,00001,11110', 4: '00010,00110,01010,10010,11111,00010,00010', 5: '11111,10000,11110,00001,00001,10001,01110', 6: '00110,01000,10000,11110,10001,10001,01110', 7: '11111,00001,00010,00100,01000,01000,01000', 8: '01110,10001,10001,01110,10001,10001,01110', 9: '01110,10001,10001,01111,00001,00010,01100', ',': '00,00,00,00,00,01,01,10' };
-function dotnum(n) {
-  let x = 0, o = ''; for (const c of num(n)) { const g = BITS[c].split(','); g.forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') o += `<circle cx="${x + i + .5}" cy="${j + .5}" r=".39"/>`; })); x += g[0].length + 1; }
-  return `<svg class="dotnum" viewBox="0 0 ${x - 1} 8" fill="#fff" role="img" aria-label="${num(n)}">${o}</svg>`;
+const BITS = { 0: '01110,10001,10001,10001,10001,10001,01110', 1: '00100,01100,00100,00100,00100,00100,01110', 2: '01110,10001,00001,00010,00100,01000,11111', 3: '11110,00001,00001,01110,00001,00001,11110', 4: '00010,00110,01010,10010,11111,00010,00010', 5: '11111,10000,11110,00001,00001,10001,01110', 6: '00110,01000,10000,11110,10001,10001,01110', 7: '11111,00001,00010,00100,01000,01000,01000', 8: '01110,10001,10001,01110,10001,10001,01110', 9: '01110,10001,10001,01111,00001,00010,01100', ',': '00,00,00,00,00,01,01,10', $: '00100,01111,10100,01110,00101,11110,00100' };
+function dotnum(n, sign = '') {
+  let x = 0, o = ''; for (const c of sign + num(n)) { const g = BITS[c].split(','); g.forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') o += `<circle cx="${x + i + .5}" cy="${j + .5}" r=".39"/>`; })); x += g[0].length + 1; }
+  return `<svg class="dotnum" viewBox="0 0 ${x - 1} 8" fill="#fff" role="img" aria-label="${sign + num(n)}">${o}</svg>`;
 }
 // each background colour is painted once and faded in over the last; animating the colours themselves repaints the whole page every frame
 function paintHue(c = '#ff5cc0', c2 = '#6d3bff') {
@@ -70,11 +70,13 @@ const toolIcon = t => `<img class="ico" src="assets/icons/${t.i}.svg" alt="" loa
 /* ---------- view state ---------- */
 let view = 'skills', mode = 'graph', panel = null; // panel: {type:'disc'|'skill'|'cat', id}
 const CATS = [['Coding', 'Coding & Dev'], ['Models', 'Models & APIs'], ['Video', 'Video & Cinema'], ['Image', 'Image & Design'], ['Audio', 'Audio & Voice'], ['Agents', 'Agents & Automation'], ['Infra', 'Infra & GPUs'], ['Local', 'Local & Open'], ['Growth', 'Growth & Content']];
+const SIDE = 420, wide = () => vw >= 1180, side = () => panel?.type === 'cat' && wide(); // wide screens list tools beside the orbit
+const allTools = () => wide() ? openPanel({ type: 'cat', id: '' }) : closePanel();
 function setView(v) {
   if (v === 'notes') return openPanel({ type: 'notes' });
   if (v !== view && view !== 'contribute') body.dataset.last = view;
   if (v === 'skills' && view !== 'skills') lift = 1;
-  view = v; body.dataset.view = v; closePanel(); hideTip(); paintTabs(); kick();
+  view = v; body.dataset.view = v; closePanel(); hideTip(); paintTabs(); kick(); if (v === 'tools') allTools();
 }
 function paintTabs() {
   const now = view === 'skills' ? mode : view;
@@ -92,13 +94,13 @@ function openPanel(p) {
   panel = p; body.dataset.panel = { cat: 'tools', notes: 'notes' }[p.type] || 'topic'; $('#panel').inert = false; hideTip();
   if (view === 'skills') spinTo(p.type === 'disc' ? p.id : skillMap[p.id].disc.i);
   ({ disc: drawDisc, skill: drawSkill, cat: drawCat, notes: drawNotes, note: drawNote })[p.type](p.id);
-  $('#panelBody').scrollTop = 0; paintTabs();
+  $('#panelBody').scrollTop = 0; paintTabs(); kick();
 }
 function closePanel() { if (!panel) return; leaveNote(); document.activeElement.blur(); panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
 function back() {
   if (panel?.type === 'skill') openPanel({ type: 'disc', id: skillMap[panel.id].disc.i });
   else if (panel?.type === 'note' && !panel.graph) openPanel({ type: 'notes' });
-  else if (view === 'notes') setView('skills'); else closePanel();
+  else if (view === 'notes') setView('skills'); else if (!side() || panel.id) view === 'tools' ? allTools() : closePanel();
 }
 
 /* ---------- panels ---------- */
@@ -139,21 +141,22 @@ function drawList() {
   }).join('') + (r.length > flt.n ? `<button class="more" data-more>Show more (${num(r.length - flt.n)} remaining)</button>` : '') || '<div class="empty">Nothing matches that filter.</div>';
 }
 function drawCat(cat, q = '') {
-  const all = C.tools.filter(t => t.c === cat);
-  PB.innerHTML = `<div class="cat-head"><h2>${h(cat)}</h2><p>${all.length} vetted tools, ordered by priority</p></div>
-  <div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${h(cat.toLowerCase())}..." aria-label="Filter tools"></div><div id="list" class="grid"></div>`;
+  const all = cat ? C.tools.filter(t => t.c === cat) : C.tools, name = cat || 'All tools';
+  PB.innerHTML = `${cat ? `<button class="n-all" data-all>Show all ${C.tools.length} tools</button>` : ''}<div class="cat-head"><h2>${h(name)}</h2><p><b>${all.length}</b> vetted tools, ordered by priority</p></div>
+  <div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${h(name.toLowerCase())}..." aria-label="Filter tools"></div><div id="list" class="grid"></div><button class="cta n-feat" data-feature>Feature your AI tool</button>`;
   const paint = q => {
     const r = all.filter(t => (t.n + t.k + t.d).toLowerCase().includes(q));
     $('#list').innerHTML = (r.map(t => `<div class="tool"><div class="tool-top">${toolIcon(t)}<div><div class="tool-name">${h(t.n)}</div><div class="tool-kind">${h(t.k)}</div></div></div><div class="tool-desc">${h(t.d)}</div>
     <div class="tool-foot"><span class="badge">${h(t.p)}</span><div><button class="mini save${store.stack.has(t.i) ? ' on' : ''}" data-stack="${t.i}">${store.stack.has(t.i) ? 'In stack' : '+ Stack'}</button><a class="mini" href="${h(t.u)}" target="_blank" rel="noopener">Open</a></div></div></div>`).join('') || '<div class="empty">Nothing matches that filter.</div>')
-    + `<button class="tool glow" data-feature><div class="tool-name">Feature your AI tool here</div><div class="tool-desc">Reach people browsing ${h(cat)}.</div></button>`;
+    + `<button class="tool glow feat-card" data-feature><div class="tool-name">Feature your AI tool here</div><div class="tool-desc">Reach people browsing ${h(name)}.</div></button>`;
   };
   $('#flt').oninput = e => paint(e.target.value.trim().toLowerCase()); paint('');
 }
 $('#panel').addEventListener('click', e => {
-  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature],[data-note],[data-go],[data-do],[data-about]'); if (!t) return;
+  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature],[data-note],[data-go],[data-do],[data-about],[data-all]'); if (!t) return;
   const v = t.dataset, keep = PB.scrollTop;
   if ('back' in v) back();
+  else if ('all' in v) allTools();
   else if (v.note) openPanel({ type: 'note', id: v.note, graph: panel.graph });
   else if (v.go) { e.preventDefault(); followLink(v.go); }
   else if (v.do) noteAction[v.do]();
@@ -305,6 +308,7 @@ function kick() { dirty = true; if (booted && !raf) { last = performance.now(); 
 function resize() {
   vw = innerWidth; vh = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
   for (const c of [wheel, orbit, graph, $('#dust')]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); }
+  if (view === 'tools' && !panel?.id && !!panel !== wide()) allTools();
   measure(); if (g && mode === 'graph' && !panel) fit(false); kick();
 }
 const font = (w, s) => `${w} ${s}px "Host Grotesk", sans-serif`;
@@ -393,10 +397,10 @@ const R0 = o => G.R * .68 + o;
 let imgs = null; // loaded when Tools first opens
 let spin = 0, spinV = 0, hotTool = null, dots = [];
 const RINGS = [[.405, .09, 2], [.655, .0723, 0], [.88, .06, 0]];
-const ocy = () => vh / 2 - (vw <= 900 ? -6 : 12);
+const ocy = () => vh / 2 - (vw <= 900 ? -6 : 12), ocx = () => (vw - (side() ? SIDE : 0)) / 2, orad = () => Math.min((vh - 190) / 2, ocx() - 12);
 function drawOrbit() {
   imgs ||= C.tools.map(t => { const i = new Image(); i.onload = () => view === 'tools' && kick(); i.src = `assets/icons/${t.i}.svg`; return i; });
-  const x = O, s = Math.min((vh - 190) / 2, vw / 2 - 12), cx = vw / 2, cy = ocy();
+  const x = O, s = orad(), cx = ocx(), cy = ocy(), cat = panel?.type === 'cat' ? panel.id : '';
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); dots = [];
   const ring = (r, a, w) => { x.beginPath(); x.arc(cx, cy, r * s, 0, TAU); x.strokeStyle = `rgba(226,229,255,${a})`; x.lineWidth = w; x.stroke(); };
   ring(.255, .13, .85); ring(.405, .08, .75); ring(.655, .08, .75); ring(.88, .08, .75); ring(.955, .12, .75);
@@ -405,6 +409,7 @@ function drawOrbit() {
     const list = C.rings[k], n = list.length + slots;
     for (let i = 0; i < n; i++) {
       const a = -Math.PI / 2 + i * TAU / n + spin, px = cx + r * s * Math.cos(a), py = cy + r * s * Math.sin(a), ti = list[i], on = hotTool === (ti ?? 'slot' + i), d = z * s * (on ? 1.28 : 1);
+      x.globalAlpha = cat && ti !== undefined && C.tools[ti].c !== cat && !on ? .16 : 1;
       dots.push({ x: px, y: py, r: Math.max(d / 2, 9), id: ti ?? 'slot' + i, tool: C.tools[ti] });
       if (ti === undefined) {
         x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.setLineDash([3, 2.4]); x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 1; x.stroke(); x.setLineDash([]);
@@ -412,9 +417,9 @@ function drawOrbit() {
       } else if (imgs[ti].complete && imgs[ti].naturalWidth) { x.save(); x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.clip(); x.drawImage(imgs[ti], px - d / 2, py - d / 2, d, d); x.restore(); x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 1; x.stroke(); }
     }
   });
-  const t = typeof hotTool === 'number' ? C.tools[hotTool] : null, w = s * .45;
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = font(t ? 600 : 300, s * (t ? .047 : .0625)); x.fillText(t ? t.n : 'AI Stack', cx, cy - .025 * s, w);
-  x.fillStyle = '#a9abb8'; x.font = font(500, Math.max(6.4, s * .0275)); x.fillText(t ? t.k : `${C.tools.length} tools, scroll to spin`, cx, cy + .0325 * s, w);
+  x.globalAlpha = 1; const t = typeof hotTool === 'number' ? C.tools[hotTool] : null, w = s * .45;
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = font(t ? 600 : 300, s * (t || cat ? .047 : .0625)); x.fillText(t ? t.n : cat || 'AI Stack', cx, cy - .025 * s, w);
+  x.fillStyle = '#a9abb8'; x.font = font(500, Math.max(6.4, s * .0275)); x.fillText(t ? t.k : `${cat ? C.tools.filter(q => q.c === cat).length : C.tools.length} tools, scroll to spin`, cx, cy + .0325 * s, w);
 }
 const hitTool = (px, py) => dots.find(d => Math.hypot(px - d.x, py - d.y) < d.r + 3) || null;
 
@@ -428,7 +433,7 @@ const DX = $('#dust').getContext('2d'), DUST = (() => {
 })(), orb = { x: innerWidth / 2, y: innerHeight / 2, r: 40, a: 0 };
 function drawDust(now, dt) {
   let to;
-  if (view === 'tools') { const s = Math.min((vh - 190) / 2, vw / 2 - 12); to = { x: vw / 2, y: ocy(), r: s * 1.16, a: .5 }; }
+  if (view === 'tools') to = { x: ocx(), y: ocy(), r: orad() * 1.16, a: .5 };
   else if (view === 'contribute') to = { x: vw / 2, y: vh / 2 - 18, r: Math.min(vh * .42, vw * .62), a: .9 };
   else if (mode === 'wheel') to = { x: G.cx, y: cyNow, r: G.R + 74, a: .42 };
   else to = { x: cam.x, y: cam.y, r: g.rad * cam.k, a: gFocus === null ? 1 : .5 };
@@ -442,9 +447,9 @@ function drawDust(now, dt) {
 function frame(now) {
   raf = 0; if (!dirty && now - last < 30) { raf = requestAnimationFrame(frame); return; } // only the dust is moving: 30 fps is enough
   const dt = Math.min(50, now - last), was = dirty; last = now; dirty = false;
-  if (!panel && g) drawDust(now, dt);
+  const covered = panel && !side(); if (!covered && g) drawDust(now, dt);
   if (was) step(now, dt);
-  if (!raf && !panel && !calm.matches) raf = requestAnimationFrame(frame);
+  if (!raf && !covered && !calm.matches) raf = requestAnimationFrame(frame);
 }
 function step(now, dt) {
   const covered = !!panel;
@@ -470,7 +475,7 @@ wheel.addEventListener('wheel', e => {
 }, { passive: false });
 orbit.addEventListener('wheel', e => { e.preventDefault(); spinV = Math.max(-.004, Math.min(.004, spinV + (e.deltaY || e.deltaX) * .0000045)); hideTip(); kick(); }, { passive: false });
 for (const c of [wheel, orbit]) {
-  const isW = c === wheel, ang = e => Math.atan2(e.clientY - (isW ? cyNow : ocy()), e.clientX - vw / 2);
+  const isW = c === wheel, ang = e => Math.atan2(e.clientY - (isW ? cyNow : ocy()), e.clientX - (isW ? vw / 2 : ocx()));
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); drag = { a: ang(e), x: e.clientX, y: e.clientY, moved: false, v: 0, t: performance.now() }; });
   c.addEventListener('pointermove', e => {
     if (drag) {
@@ -702,7 +707,8 @@ document.title = S.title;
 $('#contribText').textContent = `All ${num(C.total)} links are maintained openly on GitHub. Read the short guide or open an issue to suggest a link or report a broken URL.`;
 $('#repoLink').href = S.repo; $('#guideLink').href = S.contributing;
 $('#cats').innerHTML = `<button data-cat="">All ${C.tools.length}</button>` + CATS.map(([s, c]) => `<button data-cat="${h(c)}">${s}</button>`).join('') + '<i></i><button class="feat" data-feat>Feature a tool</button>';
-$('#cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('feat' in b.dataset) openModal('#planModal'); else b.dataset.cat ? openPanel({ type: 'cat', id: b.dataset.cat }) : closePanel(); };
+$('#cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('feat' in b.dataset) openModal('#planModal'); else b.dataset.cat ? openPanel({ type: 'cat', id: b.dataset.cat }) : allTools(); };
+$('#strip').innerHTML = `<div><p>Every AI skill for 2027,<br>mapped to free resources.</p>${S.social.length ? `<div class="social">My social: ${S.social.map(x => `<a href="${h(x.url)}" target="_blank" rel="noopener">${source(x.url).html}${h(x.name)}</a>`).join('')}</div>` : ''}</div><dl>${[['disciplines', N], ['skills', Object.keys(skillMap).length], ['resources', C.total], ...(S.tuitionSaved ? [['tuition saved', S.tuitionSaved, '$']] : [])].map(([t, n, sign]) => `<div><dt>${t}</dt><dd>${dotnum(n, sign)}</dd></div>`).join('')}</dl>`;
 $('#plans').innerHTML = S.plans.map(p => `<div class="plan glow" style="--c:${h(p.color)};--c2:${shift(p.color)}"><h3>${h(p.name)}</h3><p>${h(p.sub)}</p><strong>${h(p.price)}<small>per month</small></strong><a class="cta" href="mailto:${h(S.contactEmail)}?subject=${encodeURIComponent(p.name)}">Email to book</a><ul>${p.points.map(x => `<li>${ico('check')}${h(x)}</li>`).join('')}</ul></div>`).join('');
 document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const n = b.dataset.nav; if (n === 'graph' || n === 'wheel') { setView('skills'); if (mode !== n) setMode(n); else if (n === 'graph' && gFocus !== null) focusGraph(null); } else setView(n); });
 $('#brand').textContent = S.title; $('#brand').onclick = () => { setView('skills'); setMode('graph'); };

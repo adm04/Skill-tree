@@ -19,7 +19,7 @@ An interactive map of 49,968 free learning resources across 76 AI skills.
 
 - 🕸️ **Graph:** topics, skills and resources as a living, draggable network
 - 🎡 **Wheel:** spin through 17 topics and see how they connect
-- 🧰 **Tools:** 97 AI tools in orbit, sorted by category
+- 🧰 **Tools:** 97 AI tools in orbit, sorted by category, with the matching list beside the circle
 - 📝 **Notes:** write your own, link them with `[[name]]`, and watch them join the graph
 - 🔎 **Find:** press `F` to search everything
 - ✅ **Progress:** mark skills as learned, saved in your browser
@@ -45,7 +45,7 @@ To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitH
 
 | File | What it does |
 |---|---|
-| `config.js` | Title, links, contact email, pricing tiers (placeholders) |
+| `config.js` | Title, links, social links, contact email, pricing tiers (placeholders) |
 | `app.js` | Graph, wheel, tools orbit, panels, search |
 | `notes.js` | Notes: storage, links, Markdown, import and export |
 | `tests/notes.test.js` | Notes checks: run `node tests/notes.test.js` |
