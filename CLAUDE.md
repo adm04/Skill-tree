@@ -1,6 +1,6 @@
 # AI Skill Tree
 
-An AI skills map with two views: an Obsidian-style graph (d3-force on canvas) and a wheel. Plus Tools, Contribute and Find.
+An AI skills map with two views: a glowing 3D tree (WebGL, model built by `tree/build.mjs` with Sculta; the brain view is flat d3-force) and a wheel. Plus Tools, Contribute and Find.
 
 Static site: plain HTML, CSS and JS. No build step.
 

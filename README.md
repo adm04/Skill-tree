@@ -11,13 +11,13 @@ An interactive map of 49,968 free learning resources across 76 AI skills.
 ![No build step](https://img.shields.io/badge/build_step-none-3cc3ff?style=for-the-badge)
 ![Contributions welcome](https://img.shields.io/badge/contributions-welcome-ff7a3d?style=for-the-badge)
 
-<img src="assets/preview.jpg" alt="The graph view: 17 glowing topic clusters inside a sphere of particles" width="100%">
+<img src="assets/preview.jpg" alt="The graph view: a glowing golden tree with a topic on each of its 17 branches" width="100%">
 
 </div>
 
 ## ✨ What's inside
 
-- 🕸️ **Graph:** topics, skills and resources as a living, draggable network
+- 🌳 **Graph:** a glowing 3D tree that grows as the page opens. Topics are its branches, skills its twigs, resources its leaves. Drag to turn it, scroll to zoom, Shift-drag to move it
 - 🎡 **Wheel:** spin through 17 topics and see how they connect
 - 🧰 **Tools:** 97 AI tools in orbit, sorted by category, with the matching list beside the circle
 - 📝 **Notes:** write your own, link them with `[[name]]`, and watch them join the graph
@@ -52,6 +52,8 @@ To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitH
 | `styles.css` | All styling |
 | `data/catalog.js` | Topics, skills, tools, connections |
 | `data/graph.js` | The sample of resources drawn as dots in the graph |
+| `tree.js`, `data/tree.js` | The 3D tree: how it is drawn, and its model |
+| `tree/build.mjs` | Sculpts the model. Run `node tree/build.mjs` after adding or removing topics or skills |
 | `data/<skill>.js` | Resources, as `[title, type, url, level, author]` |
 
 ## 🤝 Contributing
@@ -74,5 +76,6 @@ The MIT License covers only the website code. This project also builds on other 
 - 🎨 **Design and concept:** [AI Skill Tree](https://aiskilltree.xyz) by unicodef1wn. The interface code here was written from scratch.
 - 📚 **Catalog in `data/`:** © 2026 unicodef1wn and AI Skill Tree contributors, from [unicodef1wn/aiskilltree](https://github.com/unicodef1wn/aiskilltree), under the terms in [`LICENSE-CATALOG`](LICENSE-CATALOG). Keep that file with the project.
 - 🖼️ **Icons:** Hugeicons free set. Brand icons belong to their owners.
+- 🌳 **Tree model:** sculpted with [Sculta](https://github.com/wrong-nebula/sculta) (MIT)
 - ⚙️ **Graph physics:** d3-force (ISC, [`vendor/LICENSE-d3`](vendor/LICENSE-d3))
 - 🔤 **Fonts:** Host Grotesk and Poppins (SIL Open Font License)

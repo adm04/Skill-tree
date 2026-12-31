@@ -86,7 +86,7 @@ function paintTabs() {
 }
 function hue() {
   const d = panel?.type === 'disc' ? discs[panel.id] : panel?.type === 'skill' ? skillMap[panel.id].disc : view === 'skills' ? (mode === 'wheel' ? discs[Math.max(0, shown)] : gFocus !== null ? discs[gFocus] : brain ? NOTEHUE : null) : null;
-  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTEHUE.c, NOTEHUE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
+  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTEHUE.c, NOTEHUE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue('#e08a1e', '#8a3a0a');
 }
 function openPanel(p) {
   leaveNote();
@@ -307,7 +307,7 @@ let dirty = false, booted = false;
 function kick() { dirty = true; if (booted && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 function resize() {
   vw = innerWidth; vh = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
-  for (const c of [wheel, orbit, graph, $('#dust')]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); }
+  for (const c of [wheel, orbit, graph, $('#tree'), $('#dust')]) { const q = c.id === 'tree' ? dpr * TR.sharp : dpr; c.width = Math.round(vw * q); c.height = Math.round(vh * q); }
   if (view === 'tools' && !panel?.id && !!panel !== wide()) allTools();
   measure(); if (g && mode === 'graph' && !panel) fit(false); kick();
 }
@@ -436,10 +436,10 @@ function drawDust(now, dt) {
   if (view === 'tools') to = { x: ocx(), y: ocy(), r: orad() * 1.16, a: .5 };
   else if (view === 'contribute') to = { x: vw / 2, y: vh / 2 - 18, r: Math.min(vh * .42, vw * .62), a: .9 };
   else if (mode === 'wheel') to = { x: G.cx, y: cyNow, r: G.R + 74, a: .42 };
-  else to = { x: cam.x, y: cam.y, r: g.rad * cam.k, a: gFocus === null ? 1 : .5 };
+  else to = { x: cam.x, y: cam.y, r: (brain ? g.rad : TR.r * 1.22) * cam.k, a: gFocus === null ? .8 : .4 };
   const q = calm.matches ? 1 : 1 - Math.pow(view === 'skills' && mode === 'graph' && (gDrag || camTo) ? .97 : .994, dt); for (const k in orb) orb[k] += (to[k] - orb[k]) * q;
   const x = DX, t = calm.matches ? 0 : now * .00007, ct = Math.cos(t), st = Math.sin(t), tl = .38, cl = Math.cos(tl), sl = Math.sin(tl);
-  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.fillStyle = '#e9ebff';
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.fillStyle = view === 'skills' && mode === 'graph' && !brain ? '#ffdfae' : '#e9ebff';
   const bins = [[], [], [], []];
   for (const p of DUST) { const X = p[0] * ct + p[2] * st, Z = -p[0] * st + p[2] * ct, Y = p[1] * cl - Z * sl, z = p[1] * sl + Z * cl, px = orb.x + X * orb.r, py = orb.y + Y * orb.r; if (px < 0 || py < 0 || px > vw || py > vh) continue; bins[z < -.4 ? 0 : z < .1 ? 1 : z < .6 ? 2 : 3].push(px, py, p[3]); }
   bins.forEach((b, i) => { x.globalAlpha = orb.a * [.3, .5, .75, 1][i]; for (let k = 0; k < b.length; k += 3) x.fillRect(b[k], b[k + 1], b[k + 2], b[k + 2]); }); x.globalAlpha = 1;
@@ -455,7 +455,7 @@ function step(now, dt) {
   const covered = !!panel;
   if (view === 'tools') { if (Math.abs(spinV) > .00002) { spin += spinV * dt; spinV *= Math.pow(.994, dt); } drawOrbit(); if (Math.abs(spinV) > .00002) kick(); return; }
   if (covered || view === 'contribute') return;
-  if (mode === 'graph') return frameGraph(dt);
+  if (mode === 'graph') return frameGraph(now, dt);
   const k = calm.matches ? 1 : 1 - Math.pow(.992, dt);
   if (!drag) pos += (target - pos) * k; if (Math.abs(target - pos) < .0005 && !drag) pos = target;
   lift += (0 - lift) * k; if (lift < .002) lift = 0;
@@ -506,6 +506,19 @@ for (const c of [wheel, orbit]) {
 
 /* ---------- graph ---------- */
 const GX = graph.getContext('2d'); let g = null, gFocus = null, gHot = null, gDrag = null, cam = { x: 0, y: 0, k: 1 }, camTo = null, showMat = true, brain = false;
+// the tree (tree.js): nodes sit on its branches in 3D and are flattened to u, v every frame. The brain view stays a flat, draggable map
+const T3 = window.TREE, TR = { r: 0, top: 0, grown: calm.matches ? 1 : 0, rest: 0, v: 0, to: null, sharp: 1, slow: 0 };
+function flatten(yaw, pitch) { for (const n of g.nodes) { if (brain) { n.u = n.x; n.v = n.y; n.size = 1; n.near3 = 0; } else [n.u, n.v, n.size, n.near3] = T3.at(n.p, yaw, pitch); } }
+const GOLD = { i: 'gold', c: '#ffc766', c2: '#c2610f', rgb: '255,190,90', rgb2: '210,105,20' };
+const tone = n => brain || n.t === 'note' || n.d.i === gFocus || n === gHot ? n.d : GOLD; // warm light, until a branch is picked
+const born = n => brain ? 1 : Math.max(0, Math.min(1, (TR.grown * 1.06 - n.born) / .06));
+function plant() {
+  const near = (p, i, r) => { const y = 1 - 2 * ((i * .618) % 1), q = Math.sqrt(1 - y * y), a = i * 2.4; return [p[0] + r * q * Math.cos(a), p[1] + r * y * .8, p[2] + r * q * Math.sin(a)]; };
+  // shortcut: a topic or skill missing from data/tree.js floats beside its parent, run `node tree/build.mjs` to grow it a branch
+  g.disc.forEach((n, i) => { n.p = T3.D?.discs[i] || near([0, 420, 0], i, 300); n.born = .64; });
+  Object.values(g.skill).forEach((n, i) => { n.p = T3.D?.skills[n.s.id] || near(g.disc[n.d.i].p, i, 110); n.born = .82; TR.r = Math.max(TR.r, Math.hypot(n.p[0], n.p[2]) + 30); TR.top = Math.max(TR.top, n.p[1] + 30); });
+  g.nodes.forEach((n, i) => { if (n.t === 'mat') { n.p = near([...n.near].find(m => m.t === 'skill').p, i, 16 + i % 7 * 4.5); n.born = .86 + i % 9 / 100; } });
+}
 function buildGraph() {
   const F = window.d3, nodes = [], links = [], disc = [], skill = {}, rad = 300;
   const add = n => { n.near = new Set(); nodes.push(n); return n; };
@@ -519,7 +532,7 @@ function buildGraph() {
     .force('charge', F.forceManyBody().strength(n => ({ disc: -620, skill: -120, mat: -13, note: -90 })[n.t]).distanceMax(620))
     .force('hit', F.forceCollide(n => n.r + (n.t === 'disc' ? 8 : 1.6)))
     .force('x', F.forceX().strength(.055)).force('y', F.forceY().strength(.055)).alphaDecay(.022);
-  g = { nodes, links, disc, skill, note: {}, sim, live: false, touched: false, rad: 500 }; notesStale = true;
+  g = { nodes, links, disc, skill, note: {}, sim, live: false, touched: false, rad: 500 }; notesStale = true; plant();
 }
 // bring note nodes in line with the saved notes, leaving everything else where it is
 function syncNotes() {
@@ -533,6 +546,10 @@ function syncNotes() {
   }
   notes.forEach((n, i) => { const a = g.note[n.id]; if (a.x !== undefined) return; const at = [...a.near].filter(m => m.x !== undefined), mid = k => at.reduce((v, m) => v + m[k], 0) / (at.length || 1) * .85; a.x = mid('x') + 24 * Math.cos(i * 2.4); a.y = mid('y') + 24 * Math.sin(i * 2.4); });
   g.nodes.forEach(n => { n.mine = n.t === 'note' || [...n.near].some(m => m.t === 'note'); if (n.t === 'note') n.r = 5.5 + 1.2 * Math.sqrt(n.near.size); });
+  notes.forEach((n, i) => { // on the tree, a note hangs like a lantern between the things it links to
+    const a = g.note[n.id], at = [...a.near].filter(m => m.t !== 'note'), c = i * 2.4; a.born = .94;
+    a.p = at.length ? [0, 1, 2].map(k => at.reduce((s, m) => s + m.p[k], 0) / at.length + [30 * Math.cos(c), 34, 30 * Math.sin(c)][k]) : [(70 + i % 5 * 30) * Math.cos(c), TR.top - 20 + i % 3 * 16, (70 + i % 5 * 30) * Math.sin(c)];
+  });
   F.nodes(g.nodes); F.force('link').links(g.links); F.alpha(Math.max(F.alpha(), .2)); if (calm.matches) F.tick(120); else g.live = true;
 }
 function paintCard() {
@@ -544,7 +561,7 @@ function paintCard() {
   }
   if (gFocus === null) {
     const all = Object.keys(skillMap), n = all.filter(i => store.learned.has(i)).length, bars = 38, lit = Math.ceil(n / all.length * bars);
-    c.innerHTML = `<h1>Every AI skill, mapped as one brain</h1><div class="big">${dotnum(C.total)}</div><div class="cap">free resources across ${all.length} skills</div><div class="meter" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${Math.round(34 + 66 * Math.abs(Math.sin(i * .52) * Math.cos(i * .19)))}%"></i>`).join('')}</div><div class="hint">${n ? `${n} of ${all.length} skills learned.` : 'Pick a cluster to step inside it. Skills you learn light up here.'}</div>`;
+    c.innerHTML = `<h1>Every AI skill, grown on one tree</h1><div class="big">${dotnum(C.total)}</div><div class="cap">free resources across ${all.length} skills</div><div class="meter" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${Math.round(34 + 66 * Math.abs(Math.sin(i * .52) * Math.cos(i * .19)))}%"></i>`).join('')}</div><div class="hint">${n ? `${n} of ${all.length} skills learned.` : 'Drag to turn the tree. Pick a branch to step inside it. Skills you learn light up here.'}</div>`;
   } else {
     const d = discs[gFocus];
     c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>${h(d.n)}</h1><div class="big">${dotnum(d.total)}</div><div class="cap">free materials</div><div class="slist">${d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('')}${notesOn(discKeys(d)).slice(0, 3).map(n => `<button data-note="${h(n.id)}">${h(n.title)}<span>Note</span></button>`).join('')}</div><button class="cta" data-topic>Open topic</button>`;
@@ -553,18 +570,23 @@ function paintCard() {
 $('#gcard').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('close' in b.dataset) brain ? setBrain(false) : focusGraph(null); else if (b.dataset.note) { editing = false; openPanel({ type: 'note', id: b.dataset.note, graph: true }); } else if ('new' in b.dataset) noteAction.add(); else openPanel(b.dataset.skill ? { type: 'skill', id: b.dataset.skill } : { type: 'disc', id: gFocus }); };
 function fit(anim = true) {
   if (!g) return; let set = gFocus !== null ? g.nodes.filter(n => n.d.i === gFocus) : brain ? g.nodes.filter(n => n.mine) : g.nodes; if (!set.length) set = g.nodes; let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
-  for (const n of set) { a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x); d = Math.max(d, n.y); }
+  flatten(TR.to?.yaw, TR.to?.pitch);
+  if (!brain && gFocus === null) { a = -TR.r; c = TR.r; b = 300 - TR.top; d = 345; } // the whole tree, whichever way it is turned
+  else for (const n of set) { a = Math.min(a, n.u); b = Math.min(b, n.v); c = Math.max(c, n.u); d = Math.max(d, n.v); }
   const phone = vw <= 760, box = $('#gcard').getBoundingClientRect(), left = phone ? 0 : 356, right = vw, top = phone ? Math.max(200, box.bottom) + (gFocus === null ? 26 : 12) : gFocus === null ? 62 : 70, bot = vh - (phone ? 104 : 108) - (brain ? (phone ? 88 : 36) : 0);
   const pad = gFocus !== null ? 85 : brain ? (phone ? 64 : 85) : phone ? 24 : 56, k = Math.min((right - left - pad * 2) / (c - a), (bot - top) / (d - b), gFocus === null ? 1.5 : 2.4);
   const to = { k, x: (left + right) / 2 - (a + c) / 2 * k, y: (top + bot) / 2 - (b + d) / 2 * k };
   if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
 }
 function setBrain(on) {
-  brain = on; $('#gBrain').setAttribute('aria-pressed', on); gFocus = null; delete body.dataset.focus; hideTip(); g.touched = false; if (notesStale) syncNotes(); paintCard(); fit(); hue();
+  brain = on; body.toggleAttribute('data-brain', on); TR.to = null; $('#gBrain').setAttribute('aria-pressed', on); gFocus = null; delete body.dataset.focus; hideTip(); g.touched = false; if (notesStale) syncNotes(); paintCard(); fit(); hue();
 }
 function focusGraph(i) {
   if (brain) setBrain(false);
   gFocus = i; hideTip(); gHot = null; g.touched = i !== null;
+  if (i === null) TR.to = { yaw: T3.eye.yaw, pitch: .1 };
+  else { const p = g.disc[i].p, d = Math.atan2(-p[0], p[2]) - T3.eye.yaw; TR.to = { yaw: T3.eye.yaw + Math.atan2(Math.sin(d), Math.cos(d)), pitch: .16 }; } // bring the branch round to the front
+  TR.v = 0; if (calm.matches) { Object.assign(T3.eye, TR.to); TR.to = null; }
   if (i === null) { delete body.dataset.focus; paintCard(); fit(); } else { body.dataset.focus = ''; target = pos = i; shown = i; paintCard(); fit(); }
   hue(); kick();
 }
@@ -579,11 +601,18 @@ function zoomBy(f, x = vw / 2, y = vh / 2, anim = true) {
   const c = camTo || cam, k = Math.max(.15, Math.min(6, c.k * f)), q = k / c.k, to = { k, x: x - (x - c.x) * q, y: y - (y - c.y) * q };
   g.touched = true; if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
 }
-function frameGraph(dt) {
+function frameGraph(now, dt) {
+  const e = T3.eye;
+  if (!brain) {
+    TR.slow = Math.max(0, TR.slow + (dt > 30 ? 1 : -1)); if (TR.slow > 20 && TR.sharp * dpr > .5) { TR.slow = 0; TR.sharp *= .7; const c = $('#tree'); c.width = Math.round(vw * dpr * TR.sharp); c.height = Math.round(vh * dpr * TR.sharp); } // a slow graphics card gets a softer tree, not a jerky one
+    if (TR.grown < 1) TR.grown = Math.min(1, TR.grown + dt / 5200);
+    if (TR.to) { const k = 1 - Math.pow(.9935, dt); e.yaw += (TR.to.yaw - e.yaw) * k; e.pitch += (TR.to.pitch - e.pitch) * k; if (Math.abs(TR.to.yaw - e.yaw) + Math.abs(TR.to.pitch - e.pitch) < .001) TR.to = null; }
+    else if (!gDrag && !calm.matches) { e.yaw += TR.v * dt; TR.v *= Math.pow(.996, dt); if (gFocus === null && !gHot && now > TR.rest) e.yaw += .00007 * dt; }
+  }
   if (notesStale) { syncNotes(); if (calm.matches && !g.touched) fit(false); }
-  if (g.live) { g.sim.tick(); g.rad = Math.max(...g.nodes.map(n => Math.hypot(n.x, n.y))) * 1.07; if (g.sim.alpha() < .012 && !gDrag?.node) g.live = false; if (!g.touched && !camTo) fit(false); }
+  if (brain && g.live) { g.sim.tick(); g.rad = Math.max(...g.nodes.map(n => Math.hypot(n.x, n.y))) * 1.07; if (g.sim.alpha() < .012 && !gDrag?.node) g.live = false; if (!g.touched && !camTo) fit(false); }
   if (camTo) { const k = 1 - Math.pow(.991, dt); for (const p in cam) cam[p] += (camTo[p] - cam[p]) * k; if (Math.abs(camTo.k - cam.k) < .002 && Math.abs(camTo.x - cam.x) + Math.abs(camTo.y - cam.y) < .6) { cam = camTo; camTo = null; } }
-  drawGraph(); if (g.live || camTo) kick();
+  flatten(); if (!brain) T3.draw({ cam, vw, vh, dpr: dpr * TR.sharp, now, grow: TR.grown, focus: gFocus }); drawGraph(); if (brain ? g.live || camTo : !calm.matches || camTo) kick();
 }
 const halos = {};
 function halo(d) {
@@ -597,34 +626,35 @@ function orbOf(d) {
 }
 let widths = {}; // label widths, measured once
 function drawGraph() {
-  const x = GX, k = cam.k, z = Math.max(.62, Math.min(1.7, Math.sqrt(k))), X = n => n.x * k + cam.x, Y = n => n.y * k + cam.y;
+  const x = GX, k = cam.k, z = Math.max(.62, Math.min(1.7, Math.sqrt(k))), X = n => n.u * k + cam.x, Y = n => n.v * k + cam.y, R = n => n.r * z * n.size * born(n), wood = !brain && T3.ok; // wood: the branches are already drawn
   const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus || (n.t === 'note' && [...n.near].some(m => m.d.i === gFocus));
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.lineCap = 'round';
   for (const l of g.links) {
     const a = l.source, b = l.target; if ((!showMat && (l.t === 'm' || l.t === 'x')) || (brain && !(a.mine && b.mine))) continue;
     const on = gHot ? a === gHot || b === gHot : gFocus === null || (l.t === 'n' ? lit(a) && lit(b) : a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on, main = l.t === 'ds' || l.t === 'n';
+    if (born(a) < 1 || born(b) < 1 || (wood && !strong && (l.t === 'ds' || l.t === 'dd' || (gFocus === null && l.t !== 'n')))) continue;
     x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b));
-    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (main ? .6 : .34) : .07})`;
+    x.strokeStyle = strong ? `rgba(${tone(a).rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${tone(a).rgb},${on ? (main ? .6 : .34) : .07})`;
     x.lineWidth = strong ? 1.5 : main ? 1.1 : .75; x.stroke();
   }
   for (const n of g.nodes) {
-    if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const px = X(n), py = Y(n), r = n.r * z; if (px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
+    if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const px = X(n), py = Y(n), r = R(n); if (!r || px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
     const on = lit(n), read = n.t === 'mat' && store.read.has(n.u), done = n.t === 'skill' && store.learned.has(n.s.id);
-    if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(n.d), px - q, py - q, q * 2, q * 2); }
-    x.globalAlpha = on ? (n.t === 'mat' && !read ? .72 : 1) : .13;
-    if (n.t === 'disc' || n.t === 'note') x.drawImage(orbOf(n.d), px - r, py - r, r * 2, r * 2);
-    else { x.fillStyle = read ? '#fff' : n.d.c; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
+    if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(tone(n)), px - q, py - q, q * 2, q * 2); }
+    x.globalAlpha = (on ? (n.t === 'mat' && !read ? .72 : 1) : .13) * (brain || n === gHot ? 1 : Math.max(.45, Math.min(1, .8 + n.near3 / 900))); // the far side is dimmer
+    if (n.t === 'disc' || n.t === 'note') x.drawImage(orbOf(tone(n)), px - r, py - r, r * 2, r * 2);
+    else { x.fillStyle = read ? '#fff' : tone(n).c; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
     if (done) { x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.beginPath(); x.arc(px, py, r + 2.6, 0, TAU); x.stroke(); }
   }
   x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round'; const used = [];
   const label = (n, size, w, a) => {
-    if (brain && !n.mine) return; const px = X(n); let py = Y(n) + n.r * z + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
+    if ((brain && !n.mine) || born(n) < 1) return; const px = X(n); let py = Y(n) + R(n) + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
     const t = (n.t === 'mat' || n.t === 'note') && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = (widths[size + t] ||= x.measureText(t).width) / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
-    if (clash()) { py = Y(n) - n.r * z - size - 6; if (clash()) return; } used.push(box);
+    if (clash()) { py = Y(n) - R(n) - size - 6; if (clash()) return; } used.push(box);
     x.globalAlpha = a; x.strokeStyle = 'rgba(5,5,7,.8)'; x.lineWidth = 3.5; x.strokeText(t, px, py); x.fillStyle = '#f4f4f8'; x.fillText(t, px, py);
   };
   if (gHot && gHot.t !== 'mat') label(gHot, 13, 600, 1);
-  const small = vw < 700; for (const n of g.disc) if (n !== gHot) label(n, small ? 10.5 : 12.5, 600, lit(n) ? 1 : .22);
+  const small = vw < 700; for (const n of [...g.disc].sort((a, b) => b.near3 - a.near3)) if (n !== gHot) label(n, small ? 10.5 : 12.5, 600, lit(n) ? 1 : .22);
   const sa = Math.max(0, Math.min(1, (k - .85) / .4)); for (const id in g.skill) { const n = g.skill[id], on = lit(n), f = on && (gFocus !== null || gHot || brain); if (n !== gHot && (f || (sa && on))) label(n, 11, 500, f ? .95 : sa * .85); }
   for (const id in g.note) { const n = g.note[id]; if (n !== gHot && (lit(n) ? notes.length <= 40 || k > 1.1 || gFocus !== null || gHot : gFocus === null && !gHot)) label(n, 11, 500, lit(n) ? .95 : .2); }
   if (showMat && k > 3) for (const n of g.nodes) if (n.t === 'mat' && lit(n)) label(n, 10, 400, .75);
@@ -632,40 +662,42 @@ function drawGraph() {
 }
 function hitGraph(px, py, slack = 5) {
   let best = null, bd = 1e9; const z = Math.max(.62, Math.min(1.7, Math.sqrt(cam.k)));
-  for (const n of g.nodes) { if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const d = Math.hypot(n.x * cam.k + cam.x - px, n.y * cam.k + cam.y - py) - n.r * z; if (d < slack && d < bd) { bd = d; best = n; } }
+  for (const n of g.nodes) { if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const d = Math.hypot(n.u * cam.k + cam.x - px, n.v * cam.k + cam.y - py) - n.r * z * n.size; if (d < slack && d < bd) { bd = d; best = n; } }
   return best;
 }
 const fingers = new Map(); let pinch = 0;
 graph.addEventListener('wheel', e => { e.preventDefault(); hideTip(); zoomBy(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * .0022), e.clientX, e.clientY, false); }, { passive: false });
 graph.addEventListener('pointerdown', e => {
   graph.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (fingers.size === 2) { if (gDrag?.node) { gDrag.node.fx = gDrag.node.fy = null; } gDrag = null; const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
-  gDrag = { node: hitGraph(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 5), x: e.clientX, y: e.clientY, moved: false };
+  if (fingers.size === 2) { if (gDrag?.node) { gDrag.node.fx = gDrag.node.fy = null; } gDrag = null; const [a, b] = [...fingers.values()]; pinch = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return; }
+  gDrag = { node: hitGraph(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 5), x: e.clientX, y: e.clientY, t: performance.now(), pan: brain || e.shiftKey || e.button === 2, moved: false };
 });
 graph.addEventListener('pointermove', e => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomBy(d / (pinch || d), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, false); pinch = d; return; }
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; camTo = null; cam = { k: cam.k, x: cam.x + mx - pinch[1], y: cam.y + my - pinch[2] }; zoomBy(d / (pinch[0] || d), mx, my, false); pinch = [d, mx, my]; return; }
   if (gDrag) {
     const dx = e.clientX - gDrag.x, dy = e.clientY - gDrag.y; if (!gDrag.moved && Math.hypot(dx, dy) < 5) return;
     gDrag.moved = true; g.touched = true; hideTip(); graph.classList.add('drag');
-    if (gDrag.node) { const n = gDrag.node; n.fx = (e.clientX - cam.x) / cam.k; n.fy = (e.clientY - cam.y) / cam.k; g.sim.alpha(Math.max(g.sim.alpha(), .22)); g.live = true; camTo = null; }
+    if (!gDrag.pan) { const t = performance.now(), v = dx * .0052; T3.eye.yaw += v; T3.eye.pitch = Math.max(0, Math.min(1.1, T3.eye.pitch + dy * .004)); TR.v = .6 * TR.v + .4 * v / Math.max(8, t - gDrag.t); TR.to = null; Object.assign(gDrag, { x: e.clientX, y: e.clientY, t }); }
+    else if (brain && gDrag.node) { const n = gDrag.node; n.fx = (e.clientX - cam.x) / cam.k; n.fy = (e.clientY - cam.y) / cam.k; g.sim.alpha(Math.max(g.sim.alpha(), .22)); g.live = true; camTo = null; }
     else { camTo = null; cam.x += dx; cam.y += dy; gDrag.x = e.clientX; gDrag.y = e.clientY; }
     return kick();
   }
   if (e.pointerType === 'touch') return;
   const n = hitGraph(e.clientX, e.clientY); graph.classList.toggle('point', !!n);
-  if (n) { const y = n.y * cam.k + cam.y - n.r * 1.7 - 12; showTip(n.x * cam.k + cam.x, y, n.n, n.t === 'disc' ? `${n.d.s.length} skills · ${num(n.d.total)} materials` : n.t === 'skill' ? `${n.d.n} · ${num(n.s.c)} materials` : n.t === 'note' ? 'Note · ' + plural(n.near.size, 'connection') : [source(n.u).n, n.near.size > 1 && `links ${n.near.size} skills`].filter(Boolean).join(' · ')); } else tip.classList.remove('on');
+  if (n) { const y = n.v * cam.k + cam.y - n.r * 1.7 - 12; showTip(n.u * cam.k + cam.x, y, n.n, n.t === 'disc' ? `${n.d.s.length} skills · ${num(n.d.total)} materials` : n.t === 'skill' ? `${n.d.n} · ${num(n.s.c)} materials` : n.t === 'note' ? 'Note · ' + plural(n.near.size, 'connection') : [source(n.u).n, n.near.size > 1 && `links ${n.near.size} skills`].filter(Boolean).join(' · ')); } else tip.classList.remove('on');
   if (n !== gHot) { gHot = n; kick(); }
 });
 const gEnd = e => {
   fingers.delete(e.pointerId); const d = gDrag; gDrag = null; graph.classList.remove('drag'); if (!d) return;
-  if (d.moved) { if (d.node) d.node.fx = d.node.fy = null; return kick(); }
+  if (d.moved) { if (d.node) d.node.fx = d.node.fy = null; if (performance.now() - d.t > 80) TR.v = 0; TR.rest = performance.now() + 2500; return kick(); }
   if (e.type === 'pointercancel') return; const n = d.node;
   if (!n) { if (gFocus !== null) focusGraph(null); return; }
   if (n.t === 'mat') window.open(n.u, '_blank', 'noopener'); else if (n.t === 'skill') openPanel({ type: 'skill', id: n.s.id }); else if (n.t === 'note') { editing = false; openPanel({ type: 'note', id: n.id, graph: true }); } else gFocus === n.d.i ? openPanel({ type: 'disc', id: n.d.i }) : focusGraph(n.d.i);
 };
 graph.addEventListener('pointerup', gEnd); graph.addEventListener('pointercancel', gEnd); graph.addEventListener('pointerleave', () => { if (!gDrag) { hideTip(); kick(); } });
-$('#gIn').onclick = () => zoomBy(1.5); $('#gOut').onclick = () => zoomBy(1 / 1.5); $('#gFit').onclick = () => { if (gFocus !== null) focusGraph(null); else { g.touched = false; fit(); } };
+graph.addEventListener('contextmenu', e => e.preventDefault()); // the right button moves the tree
+$('#gIn').onclick = () => zoomBy(1.5); $('#gOut').onclick = () => zoomBy(1 / 1.5); $('#gFit').onclick = () => { if (gFocus !== null) focusGraph(null); else { g.touched = false; if (!brain) TR.to = { yaw: T3.eye.yaw, pitch: .1 }; fit(); } };
 $('#gBrain').onclick = () => setBrain(!brain);
 $('#gMat').onclick = e => { showMat = !showMat; e.currentTarget.setAttribute('aria-pressed', showMat); gHot = null; kick(); };
 
@@ -734,7 +766,7 @@ async function boot() {
     const end = performance.now() + 20; do g.sim.tick(); while (++i < ticks && performance.now() < end);
     box.innerHTML = dotnum(Math.round(C.total * i / ticks)); if (!document.hidden) await new Promise(r => setTimeout(r));
   }
-  g.live = !calm.matches; booted = true; setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
+  g.live = !calm.matches; booted = true; T3.start($('#tree'), kick); setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
   body.classList.add('ready');
 }
 boot();
