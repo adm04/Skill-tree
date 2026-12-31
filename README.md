@@ -35,6 +35,7 @@ To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitH
 - Type `[[` in a note to link it to a topic, a skill or another note. `[[name|other text]]` works too.
 - Press `N` for a new note, or search a new title in Find to create it.
 - Each note shows a small graph of its connections and lists its backlinks with the line that links to it.
+- Topic and skill pages list your notes about them. **Write a note** there starts one that's already linked.
 - The brain button on the graph hides everything except your notes and what they link to.
 - Renaming a note updates every link to it.
 - Notes are saved only in your browser, so clearing browser data deletes them. **Export all** downloads a `.zip` of Markdown files as a backup.

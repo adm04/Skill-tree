@@ -81,14 +81,14 @@ function hue() {
   if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTEHUE.c, NOTEHUE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
 }
 function openPanel(p) {
-  keepNote();
+  leaveNote();
   view = body.dataset.view = { cat: 'tools', notes: 'notes', note: 'notes' }[p.type] || 'skills';
   panel = p; body.dataset.panel = { cat: 'tools', notes: 'notes' }[p.type] || 'topic'; $('#panel').inert = false; hideTip();
   if (view === 'skills') spinTo(p.type === 'disc' ? p.id : skillMap[p.id].disc.i);
   ({ disc: drawDisc, skill: drawSkill, cat: drawCat, notes: drawNotes, note: drawNote })[p.type](p.id);
   $('#panelBody').scrollTop = 0; paintTabs();
 }
-function closePanel() { if (!panel) return; keepNote(); panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
+function closePanel() { if (!panel) return; leaveNote(); document.activeElement.blur(); panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
 function back() {
   if (panel?.type === 'skill') openPanel({ type: 'disc', id: skillMap[panel.id].disc.i });
   else if (panel?.type === 'note' && !panel.graph) openPanel({ type: 'notes' });
@@ -102,8 +102,9 @@ const hero = (title, desc, n, acts, unit = 'free materials') => `<header class="
 function drawDisc(i) {
   const d = discs[i], done = d.s.filter(s => store.learned.has(s.id)).length, all = done === d.s.length;
   const tools = C.tools.filter(t => d.cats.includes(t.c)).sort((a, b) => d.cats.indexOf(a.c) - d.cats.indexOf(b.c));
-  PB.innerHTML = hero(d.n, d.d, d.total, `<button class="cta${all ? ' quiet' : ''}" data-learnall>${all ? `Clear all ${d.s.length}` : `Mark all ${d.s.length} learned`}</button><span><b>${done} of ${d.s.length}</b> skills learned</span>`)
+  PB.innerHTML = hero(d.n, d.d, d.total, `<button class="cta${all ? ' quiet' : ''}" data-learnall>${all ? `Clear all ${d.s.length}` : `Mark all ${d.s.length} learned`}</button>${aboutBtn(d.n)}<span><b>${done} of ${d.s.length}</b> skills learned</span>`)
   + `<div class="grid">${d.s.map((s, j) => { const on = store.learned.has(s.id); return `<div class="skill glow${on ? ' done' : ''}" data-skill="${s.id}" style="--gx:${[12, 88, 50, 24, 76, 50][j % 6]}%"><div class="skill-top"><button>${h(s.n)}</button>${check(on, `data-learn="${s.id}"`, 'Mark ' + s.n + ' as learned')}</div>${dotnum(s.c)}<div class="skill-sub"><span>${s.top.map(t => source(t[1]).html).join('')}</span>${h(s.top.slice(0, 2).map(t => t[0]).join(', '))}</div></div>`; }).join('')}</div>
+  ${noteSection(discKeys(d))}
   <h3 class="p-sec">Connected topics</h3><div class="linked">${d.near.map(k => `<button data-disc="${k}"><i class="dot" style="--d:${discs[k].c}"></i>${h(discs[k].n)}</button>`).join('')}</div>
   <h3 class="p-sec">Tools for ${h(d.n)}</h3>
   <div class="grid">${tools.map(t => `<a class="rcard" href="${h(t.u)}" target="_blank" rel="noopener">${toolIcon(t)}<div class="rbody"><div class="rhead"><div class="rtitle">${h(t.n)}</div><span class="badge">${h(t.p)}</span></div><div class="rdesc">${h(t.d)}</div></div></a>`).join('')}</div>`;
@@ -111,8 +112,8 @@ function drawDisc(i) {
 let flt = { q: '', type: 'All', n: 40 };
 async function drawSkill(id) {
   const s = skillMap[id], d = s.disc; flt = { q: '', type: 'All', n: 40 };
-  PB.innerHTML = hero(s.n, s.d, s.c, `<button class="cta" id="learnBtn" data-learnone="${id}"></button><span>Part of <b>${h(d.n)}</b></span>`)
-  + `<div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${num(s.c)} materials..." aria-label="Filter materials"><div class="pills" id="pills"></div></div><div id="list" aria-busy="true">${'<div class="skel"></div>'.repeat(6)}</div>`;
+  PB.innerHTML = hero(s.n, s.d, s.c, `<button class="cta" id="learnBtn" data-learnone="${id}"></button>${aboutBtn(s.n)}<span>Part of <b>${h(d.n)}</b></span>`)
+  + noteSection([NT.key(s.n)]) + `<div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${num(s.c)} materials..." aria-label="Filter materials"><div class="pills" id="pills"></div></div><div id="list" aria-busy="true">${'<div class="skel"></div>'.repeat(6)}</div>`;
   footSkill(id);
   let r; try { r = await loadSkill(id); } catch { if (panel?.id === id) $('#list').innerHTML = '<div class="empty">These materials didn’t load. Go back and open the skill again.</div>'; return; }
   if (panel?.type !== 'skill' || panel.id !== id) return;
@@ -144,12 +145,13 @@ function drawCat(cat, q = '') {
   $('#flt').oninput = e => paint(e.target.value.trim().toLowerCase()); paint('');
 }
 $('#panel').addEventListener('click', e => {
-  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature],[data-note],[data-go],[data-do]'); if (!t) return;
+  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature],[data-note],[data-go],[data-do],[data-about]'); if (!t) return;
   const v = t.dataset, keep = PB.scrollTop;
   if ('back' in v) back();
   else if (v.note) openPanel({ type: 'note', id: v.note, graph: panel.graph });
   else if (v.go) { e.preventDefault(); followLink(v.go); }
   else if (v.do) noteAction[v.do]();
+  else if (v.about) { addNote('Notes on ' + v.about, `[[${v.about}]]\n\n`); const ta = $('#nBody'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   else if (v.learn) { flip('learned', v.learn); drawDisc(panel.id); PB.scrollTop = keep; }
   else if (v.skill) openPanel({ type: 'skill', id: v.skill });
   else if (v.disc) openPanel({ type: 'disc', id: +v.disc });
@@ -188,9 +190,18 @@ function keepNote() {
   if (ti.value !== n.title) ti.value = n.title;
   if (changed) { n.updated = new Date().toISOString(); saveNotes(); drawLocal(n); }
 }
-function addNote(title) { const n = NT.make(NT.freeTitle(title, names())); keepNote(); notes.push(n); saveNotes(); editing = true; openPanel({ type: 'note', id: n.id, graph: panel?.graph }); return n; }
+// a new note left untouched is dropped, so blanks don't pile up
+function leaveNote() { keepNote(); const n = panel?.type === 'note' && noteOf(panel.id); if (n && !n.body.trim() && /^Untitled note( \d+)?$/.test(n.title)) { notes = notes.filter(x => x !== n); saveNotes(); } }
+function addNote(title, text) { leaveNote(); const n = NT.make(NT.freeTitle(title, names()), text); notes.push(n); saveNotes(); editing = true; openPanel({ type: 'note', id: n.id, graph: panel?.graph }); return n; }
 function followLink(name) { const r = names().get(NT.key(name)); if (!r) addNote(NT.cleanTitle(name)); else { editing = false; openPanel({ type: r.type, id: r.id, graph: r.type === 'note' && panel.graph }); } }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+const notesOn = keys => recent().filter(n => NT.targets(n.body).some(t => keys.includes(t)));
+// from the line with the link onwards
+const excerpt = (text, keys) => { const ls = text.split('\n'), i = ls.findIndex(l => NT.targets(l).some(t => keys.includes(t))); return ls.slice(Math.max(0, i)).join(' '); };
+const noteCards = (list, keys) => list.map(n => `<button class="rcard" data-note="${h(n.id)}"><i class="dot" style="--d:${NOTE.c}"></i><div class="rbody"><div class="rtitle">${h(n.title)}</div><div class="rdesc">${h(plain(excerpt(n.body, keys)).slice(0, 200))}</div></div></button>`).join('');
+const discKeys = d => [d, ...d.s].map(x => NT.key(x.n));
+const noteSection = keys => { const list = notesOn(keys); return list.length ? `<h3 class="p-sec">Your notes</h3><div class="n-back">${noteCards(list, keys)}</div>` : ''; };
+const aboutBtn = name => `<button class="cta quiet" data-about="${h(name)}">${ico('note')}Write a note</button>`;
 function drawNotes() {
   editing = false; const count = {}; const all = names(), out = new Map(notes.map(n => [n.id, NT.targets(n.body)]));
   for (const [id, ts] of out) for (const t of ts) { const r = all.get(t); if (r?.type === 'note' && r.id !== id) count[r.id] = (count[r.id] || 0) + 1; }
@@ -203,7 +214,7 @@ function drawNote(id) {
   PB.innerHTML = `<header class="hero glow n-head"><input id="nTitle" value="${h(n.title)}" maxlength="120" autocomplete="off" aria-label="Note title"><div class="acts"><button class="cta" data-do="toggle">${editing ? ico('check') + 'Done' : ico('edit') + 'Edit'}</button><button class="cta quiet" data-do="exportOne">${ico('download')}Export</button><button class="cta quiet" data-do="remove">${ico('trash')}Delete</button></div></header>`
   + `<div class="n-cols"><div>` + (editing ? `<div class="n-edit"><textarea id="nBody" placeholder="Write in Markdown. Type [[ to link." aria-label="Note text" aria-autocomplete="list" aria-controls="nPick">${'\n' + h(n.body)}</textarea><div id="nPick" class="n-pick" role="listbox" aria-label="Link to"></div></div>`
     : `<article class="n-read">${NT.render(n.body, t => all.has(NT.key(t))) || '<p class="empty">This note is empty.</p>'}</article>`)
-  + `<h3 class="p-sec">Backlinks</h3><div class="n-back">${from.map(x => `<button class="rcard" data-note="${h(x.id)}"><i class="dot" style="--d:${NOTE.c}"></i><div class="rbody"><div class="rtitle">${h(x.title)}</div><div class="rdesc">${h(plain(x.body.split('\n').find(l => NT.targets(l).includes(k)) || '').slice(0, 200))}</div></div></button>`).join('') || '<div class="empty">No other notes link here yet.</div>'}</div></div><aside><h3 class="p-sec">Connections</h3><div id="nLocal" class="n-local"></div></aside></div>`;
+  + `<h3 class="p-sec">Backlinks</h3><div class="n-back">${noteCards(from, [k]) || '<div class="empty">No other notes link here yet.</div>'}</div></div><aside><h3 class="p-sec">Connections</h3><div id="nLocal" class="n-local"></div></aside></div>`;
   drawLocal(n);
   $('#nTitle').onchange = keepNote; $('#nTitle').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); keepNote(); $('#nBody')?.focus(); } };
   if (editing) wireEditor();
@@ -516,7 +527,7 @@ function syncNotes() {
 function paintCard() {
   const c = $('#gcard');
   if (brain) {
-    const lines = new Set(notes.flatMap(n => NT.targets(n.body).filter(t => names().has(t)).map(t => [NT.key(n.title), t].sort().join('|')))).size;
+    const all = names(), lines = new Set(notes.flatMap(n => NT.targets(n.body).filter(t => all.has(t) && t !== NT.key(n.title)).map(t => [NT.key(n.title), t].sort().join('|')))).size;
     c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>Your second brain</h1><div class="big">${dotnum(notes.length)}</div><div class="cap">${notes.length === 1 ? 'note' : 'notes'}, ${plural(lines, 'connection')}</div>${notes.length ? `<div class="slist">${recent().slice(0, 5).map(n => `<button data-note="${h(n.id)}">${h(n.title)}</button>`).join('')}</div>` : '<div class="hint first">Write a note, link it with [[name]], and your own map grows here.</div>'}<button class="cta" data-new>${ico('note')}New note</button>`;
     return;
   }
@@ -525,7 +536,7 @@ function paintCard() {
     c.innerHTML = `<h1>Every AI skill, mapped as one brain</h1><div class="big">${dotnum(C.total)}</div><div class="cap">free resources across ${all.length} skills</div><div class="meter" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${Math.round(34 + 66 * Math.abs(Math.sin(i * .52) * Math.cos(i * .19)))}%"></i>`).join('')}</div><div class="hint">${n ? `${n} of ${all.length} skills learned.` : 'Pick a cluster to step inside it. Skills you learn light up here.'}</div>`;
   } else {
     const d = discs[gFocus];
-    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>${h(d.n)}</h1><div class="big">${dotnum(d.total)}</div><div class="cap">free materials</div><div class="slist">${d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('')}</div><button class="cta" data-topic>Open topic</button>`;
+    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>${h(d.n)}</h1><div class="big">${dotnum(d.total)}</div><div class="cap">free materials</div><div class="slist">${d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('')}${notesOn(discKeys(d)).slice(0, 3).map(n => `<button data-note="${h(n.id)}">${h(n.title)}<span>Note</span></button>`).join('')}</div><button class="cta" data-topic>Open topic</button>`;
   }
 }
 $('#gcard').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('close' in b.dataset) brain ? setBrain(false) : focusGraph(null); else if (b.dataset.note) { editing = false; openPanel({ type: 'note', id: b.dataset.note, graph: true }); } else if ('new' in b.dataset) noteAction.add(); else openPanel(b.dataset.skill ? { type: 'skill', id: b.dataset.skill } : { type: 'disc', id: gFocus }); };
