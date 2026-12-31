@@ -70,7 +70,7 @@ const toolIcon = t => `<img class="ico" src="assets/icons/${t.i}.svg" alt="" loa
 /* ---------- view state ---------- */
 let view = 'skills', mode = 'graph', panel = null; // panel: {type:'disc'|'skill'|'cat', id}
 const CATS = [['Coding', 'Coding & Dev'], ['Models', 'Models & APIs'], ['Video', 'Video & Cinema'], ['Image', 'Image & Design'], ['Audio', 'Audio & Voice'], ['Agents', 'Agents & Automation'], ['Infra', 'Infra & GPUs'], ['Local', 'Local & Open'], ['Growth', 'Growth & Content']];
-const SIDE = 420, wide = () => vw >= 1180, side = () => panel?.type === 'cat' && wide(); // wide screens list tools beside the orbit
+const SIDE = 420, wide = () => vw >= 960, side = () => panel?.type === 'cat' && wide(); // wide screens list tools beside the orbit
 const allTools = () => wide() ? openPanel({ type: 'cat', id: '' }) : closePanel();
 function setView(v) {
   if (v === 'notes') return openPanel({ type: 'notes' });
@@ -506,6 +506,7 @@ for (const c of [wheel, orbit]) {
 
 /* ---------- graph ---------- */
 const GX = graph.getContext('2d'); let g = null, gFocus = null, gHot = null, gDrag = null, cam = { x: 0, y: 0, k: 1 }, camTo = null, showMat = true, brain = false;
+const own = () => brain && notes.length > 0; // with no notes yet, the brain view shows the whole map instead of nothing
 // the tree (tree.js): nodes sit on its branches in 3D and are flattened to u, v every frame. The brain view stays a flat, draggable map
 const T3 = window.TREE, TR = { r: 0, top: 0, grown: calm.matches ? 1 : 0, rest: 0, v: 0, to: null, sharp: 1, slow: 0 };
 function flatten(yaw, pitch) { for (const n of g.nodes) { if (brain) { n.u = n.x; n.v = n.y; n.size = 1; n.near3 = 0; } else [n.u, n.v, n.size, n.near3] = T3.at(n.p, yaw, pitch); } }
@@ -553,10 +554,10 @@ function syncNotes() {
   F.nodes(g.nodes); F.force('link').links(g.links); F.alpha(Math.max(F.alpha(), .2)); if (calm.matches) F.tick(120); else g.live = true;
 }
 function paintCard() {
-  const c = $('#gcard');
+  const c = $('#gcard'); $('#gMat').style.display = own() ? 'none' : ''; // notes have no resources to hide
   if (brain) {
     const all = names(), lines = new Set(notes.flatMap(n => NT.targets(n.body).filter(t => all.has(t) && t !== NT.key(n.title)).map(t => [NT.key(n.title), t].sort().join('|')))).size;
-    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>Your second brain</h1><div class="big">${dotnum(notes.length)}</div><div class="cap">${notes.length === 1 ? 'note' : 'notes'}, ${plural(lines, 'connection')}</div>${notes.length ? `<div class="slist">${recent().slice(0, 5).map(n => `<button data-note="${h(n.id)}">${h(n.title)}</button>`).join('')}</div>` : '<div class="hint first">Write a note, link it with [[name]], and your own map grows here.</div>'}<button class="cta" data-new>${ico('note')}New note</button>`;
+    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>Your second brain</h1><div class="big">${dotnum(notes.length)}</div><div class="cap">${notes.length === 1 ? 'note' : 'notes'}, ${plural(lines, 'connection')}</div>${notes.length ? `<div class="slist">${recent().slice(0, 5).map(n => `<button data-note="${h(n.id)}">${h(n.title)}</button>`).join('')}</div>` : '<div class="hint first">This is the whole map. Write a note and link it with [[name]], and it becomes a map of your own notes.</div>'}<button class="cta" data-new>${ico('note')}New note</button>`;
     return;
   }
   if (gFocus === null) {
@@ -604,7 +605,7 @@ function zoomBy(f, x = vw / 2, y = vh / 2, anim = true) {
 function frameGraph(now, dt) {
   const e = T3.eye;
   if (!brain) {
-    TR.slow = Math.max(0, TR.slow + (dt > 30 ? 1 : -1)); if (TR.slow > 20 && TR.sharp * dpr > .5) { TR.slow = 0; TR.sharp *= .7; const c = $('#tree'); c.width = Math.round(vw * dpr * TR.sharp); c.height = Math.round(vh * dpr * TR.sharp); } // a slow graphics card gets a softer tree, not a jerky one
+    TR.slow = Math.max(0, TR.slow + (dt > 30 ? 1 : -1)); if (TR.slow > 20 && TR.sharp * dpr > 1) { TR.slow = 0; TR.sharp *= .7; const c = $('#tree'); c.width = Math.round(vw * dpr * TR.sharp); c.height = Math.round(vh * dpr * TR.sharp); } // a slow graphics card gets a softer tree, not a jerky one
     if (TR.grown < 1) TR.grown = Math.min(1, TR.grown + dt / 5200);
     if (TR.to) { const k = 1 - Math.pow(.9935, dt); e.yaw += (TR.to.yaw - e.yaw) * k; e.pitch += (TR.to.pitch - e.pitch) * k; if (Math.abs(TR.to.yaw - e.yaw) + Math.abs(TR.to.pitch - e.pitch) < .001) TR.to = null; }
     else if (!gDrag && !calm.matches) { e.yaw += TR.v * dt; TR.v *= Math.pow(.996, dt); if (gFocus === null && !gHot && now > TR.rest) e.yaw += .00007 * dt; }
@@ -612,7 +613,7 @@ function frameGraph(now, dt) {
   if (notesStale) { syncNotes(); if (calm.matches && !g.touched) fit(false); }
   if (brain && g.live) { g.sim.tick(); g.rad = Math.max(...g.nodes.map(n => Math.hypot(n.x, n.y))) * 1.07; if (g.sim.alpha() < .012 && !gDrag?.node) g.live = false; if (!g.touched && !camTo) fit(false); }
   if (camTo) { const k = 1 - Math.pow(.991, dt); for (const p in cam) cam[p] += (camTo[p] - cam[p]) * k; if (Math.abs(camTo.k - cam.k) < .002 && Math.abs(camTo.x - cam.x) + Math.abs(camTo.y - cam.y) < .6) { cam = camTo; camTo = null; } }
-  flatten(); if (!brain) T3.draw({ cam, vw, vh, dpr: dpr * TR.sharp, now, grow: TR.grown, focus: gFocus }); drawGraph(); if (brain ? g.live || camTo : !calm.matches || camTo) kick();
+  flatten(); if (!brain) T3.draw({ cam, vw, vh, dpr: dpr * TR.sharp, now, grow: TR.grown, focus: gFocus, leaves: showMat }); drawGraph(); if (brain ? g.live || camTo : !calm.matches || camTo) kick();
 }
 const halos = {};
 function halo(d) {
@@ -630,7 +631,7 @@ function drawGraph() {
   const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus || (n.t === 'note' && [...n.near].some(m => m.d.i === gFocus));
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.lineCap = 'round';
   for (const l of g.links) {
-    const a = l.source, b = l.target; if ((!showMat && (l.t === 'm' || l.t === 'x')) || (brain && !(a.mine && b.mine))) continue;
+    const a = l.source, b = l.target; if ((!showMat && (l.t === 'm' || l.t === 'x')) || (own() && !(a.mine && b.mine))) continue;
     const on = gHot ? a === gHot || b === gHot : gFocus === null || (l.t === 'n' ? lit(a) && lit(b) : a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on, main = l.t === 'ds' || l.t === 'n';
     if (born(a) < 1 || born(b) < 1 || (wood && !strong && (l.t === 'ds' || l.t === 'dd' || (gFocus === null && l.t !== 'n')))) continue;
     x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b));
@@ -638,7 +639,7 @@ function drawGraph() {
     x.lineWidth = strong ? 1.5 : main ? 1.1 : .75; x.stroke();
   }
   for (const n of g.nodes) {
-    if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const px = X(n), py = Y(n), r = R(n); if (!r || px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
+    if ((n.t === 'mat' && !showMat) || (own() && !n.mine)) continue; const px = X(n), py = Y(n), r = R(n); if (!r || px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
     const on = lit(n), read = n.t === 'mat' && store.read.has(n.u), done = n.t === 'skill' && store.learned.has(n.s.id);
     if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(tone(n)), px - q, py - q, q * 2, q * 2); }
     x.globalAlpha = (on ? (n.t === 'mat' && !read ? .72 : 1) : .13) * (brain || n === gHot ? 1 : Math.max(.45, Math.min(1, .8 + n.near3 / 900))); // the far side is dimmer
@@ -648,7 +649,7 @@ function drawGraph() {
   }
   x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round'; const used = [];
   const label = (n, size, w, a) => {
-    if ((brain && !n.mine) || born(n) < 1) return; const px = X(n); let py = Y(n) + R(n) + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
+    if ((own() && !n.mine) || born(n) < 1) return; const px = X(n); let py = Y(n) + R(n) + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
     const t = (n.t === 'mat' || n.t === 'note') && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = (widths[size + t] ||= x.measureText(t).width) / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
     if (clash()) { py = Y(n) - R(n) - size - 6; if (clash()) return; } used.push(box);
     x.globalAlpha = a; x.strokeStyle = 'rgba(5,5,7,.8)'; x.lineWidth = 3.5; x.strokeText(t, px, py); x.fillStyle = '#f4f4f8'; x.fillText(t, px, py);
@@ -662,7 +663,7 @@ function drawGraph() {
 }
 function hitGraph(px, py, slack = 5) {
   let best = null, bd = 1e9; const z = Math.max(.62, Math.min(1.7, Math.sqrt(cam.k)));
-  for (const n of g.nodes) { if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const d = Math.hypot(n.u * cam.k + cam.x - px, n.v * cam.k + cam.y - py) - n.r * z * n.size; if (d < slack && d < bd) { bd = d; best = n; } }
+  for (const n of g.nodes) { if ((n.t === 'mat' && !showMat) || (own() && !n.mine)) continue; const d = Math.hypot(n.u * cam.k + cam.x - px, n.v * cam.k + cam.y - py) - n.r * z * n.size; if (d < slack && d < bd) { bd = d; best = n; } }
   return best;
 }
 const fingers = new Map(); let pinch = 0;
@@ -743,7 +744,7 @@ $('#cats').onclick = e => { const b = e.target.closest('button'); if (!b) return
 $('#strip').innerHTML = `<div><p>Every AI skill for 2027,<br>mapped to free resources.</p>${S.social.length ? `<div class="social">My social: ${S.social.map(x => `<a href="${h(x.url)}" target="_blank" rel="noopener">${source(x.url).html}${h(x.name)}</a>`).join('')}</div>` : ''}</div><dl>${[['disciplines', N], ['skills', Object.keys(skillMap).length], ['resources', C.total], ...(S.tuitionSaved ? [['tuition saved', S.tuitionSaved, '$']] : [])].map(([t, n, sign]) => `<div><dt>${t}</dt><dd>${dotnum(n, sign)}</dd></div>`).join('')}</dl>`;
 $('#plans').innerHTML = S.plans.map(p => `<div class="plan glow" style="--c:${h(p.color)};--c2:${shift(p.color)}"><h3>${h(p.name)}</h3><p>${h(p.sub)}</p><strong>${h(p.price)}<small>per month</small></strong><a class="cta" href="mailto:${h(S.contactEmail)}?subject=${encodeURIComponent(p.name)}">Email to book</a><ul>${p.points.map(x => `<li>${ico('check')}${h(x)}</li>`).join('')}</ul></div>`).join('');
 document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const n = b.dataset.nav; if (n === 'graph' || n === 'wheel') { setView('skills'); if (mode !== n) setMode(n); else if (n === 'graph' && gFocus !== null) focusGraph(null); } else setView(n); });
-$('#brand').textContent = S.title; $('#brand').onclick = () => { setView('skills'); setMode('graph'); };
+$('#brand').innerHTML = `<img src="assets/favicon.svg" alt="">${h(S.title)}`; $('#brand').onclick = () => { setView('skills'); setMode('graph'); };
 $('#back').onclick = back; $('#find').onclick = () => openModal('#findModal');
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!closeModals()) panel ? back() : view === 'skills' && mode === 'graph' && brain ? setBrain(false) : view === 'skills' && mode === 'graph' && gFocus !== null ? focusGraph(null) : view === 'contribute' && setView(body.dataset.last || 'skills'); return; }
@@ -762,9 +763,11 @@ addEventListener('resize', resize); Promise.allSettled([300, 500, 600].map(w => 
 // lay out the graph in short slices, so the loader keeps moving and the page never freezes
 async function boot() {
   paintTabs(); buildGraph(); const ticks = calm.matches ? 300 : 110, box = $('#loadNum');
-  for (let i = 0; i < ticks;) {
-    const end = performance.now() + 20; do g.sim.tick(); while (++i < ticks && performance.now() < end);
-    box.innerHTML = dotnum(Math.round(C.total * i / ticks)); if (!document.hidden) await new Promise(r => setTimeout(r));
+  const t0 = performance.now(); let i = 0, seen = 0;
+  while (seen < 1) {
+    const end = performance.now() + 12; while (i < ticks && performance.now() < end) { g.sim.tick(); i++; }
+    seen = calm.matches || document.hidden ? i / ticks : Math.min(i / ticks, (performance.now() - t0) / 1500); // long enough to see the tree grow
+    $('#loader').style.setProperty('--p', seen); box.innerHTML = dotnum(Math.round(C.total * seen)); if (!document.hidden) await new Promise(r => setTimeout(r));
   }
   g.live = !calm.matches; booted = true; T3.start($('#tree'), kick); setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
   body.classList.add('ready');

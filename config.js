@@ -1,6 +1,6 @@
 // Edit these to make the site yours.
 window.SITE = {
-  title: 'AI Skill Tree 2027',
+  title: 'Skill Tree',
   repo: 'https://github.com/unicodef1wn/aiskilltree', // where the catalog comes from
   contributing: 'https://github.com/unicodef1wn/aiskilltree/blob/main/CONTRIBUTING.md',
   contactEmail: 'you@example.com', // used by the "Feature" dialog

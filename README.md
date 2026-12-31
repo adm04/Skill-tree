@@ -1,15 +1,17 @@
 <div align="center">
 
-# 🧠 AI Skill Tree 2027
+<img src="assets/favicon.svg" alt="" width="96">
 
-**Every AI skill, mapped as one brain.**
-An interactive map of 49,968 free learning resources across 76 AI skills.
+# Skill Tree
 
-![HTML](https://img.shields.io/badge/HTML-ff5cc0?style=for-the-badge&logo=html5&logoColor=white)
-![CSS](https://img.shields.io/badge/CSS-6d3bff?style=for-the-badge&logo=css&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-22d3b6?style=for-the-badge&logo=javascript&logoColor=black)
-![No build step](https://img.shields.io/badge/build_step-none-3cc3ff?style=for-the-badge)
-![Contributions welcome](https://img.shields.io/badge/contributions-welcome-ff7a3d?style=for-the-badge)
+**Every AI skill, grown on one tree.**
+An interactive 3D map of 49,968 free learning resources across 76 AI skills.
+
+![HTML](https://img.shields.io/badge/HTML-c2610f?style=for-the-badge&logo=html5&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-8a3a0a?style=for-the-badge&logo=css&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ffc766?style=for-the-badge&logo=javascript&logoColor=black)
+![No build step](https://img.shields.io/badge/build_step-none-e08a1e?style=for-the-badge)
+![Contributions welcome](https://img.shields.io/badge/contributions-welcome-c2610f?style=for-the-badge)
 
 <img src="assets/preview.jpg" alt="The graph view: a glowing golden tree with a topic on each of its 17 branches" width="100%">
 
@@ -36,7 +38,7 @@ To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitH
 - Press `N` for a new note, or search a new title in Find to create it.
 - Each note shows a small graph of its connections and lists its backlinks with the line that links to it.
 - Topic and skill pages list your notes about them. **Write a note** there starts one that's already linked.
-- The brain button on the graph hides everything except your notes and what they link to.
+- The brain button on the graph shows only your notes and what they link to. Until you write one, it shows the whole map.
 - Renaming a note updates every link to it.
 - Notes are saved only in your browser, so clearing browser data deletes them. **Export all** downloads a `.zip` of Markdown files as a backup.
 - **Import** takes `.md` files or that `.zip`.
@@ -69,7 +71,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/adm04/Skill-tree
 
 ## ©️ Copyright and credits
 
-Website code © 2026 [adm04](https://github.com/adm04), under the [MIT License](LICENSE).
+Website code © 2026 [adm04](https://github.com/adm04), under the [MIT License](LICENSE). Designed and developed by ADM.
 
 The MIT License covers only the website code. This project also builds on other people's work, which keeps its own terms:
 

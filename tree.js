@@ -67,7 +67,7 @@ const api = {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); api.ok = false; changed(); });
     canvas.addEventListener('webglcontextrestored', () => { go(); changed(); }); go();
   },
-  draw({ cam, vw, vh, dpr, grow, focus, now }) {
+  draw({ cam, vw, vh, dpr, grow, focus, now, leaves: leafy }) {
     if (!api.ok) return;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const set = o => { const u = o.u; gl.uniform4f(u.eye, Math.cos(eye.yaw), Math.sin(eye.yaw), Math.cos(eye.pitch), Math.sin(eye.pitch)); gl.uniform3f(u.cam, cam.x, cam.y, cam.k); gl.uniform2f(u.view, vw, vh); gl.uniform1f(u.grow, grow); gl.uniform1f(u.time, now / 1000 % 3600); gl.uniform1f(u.focus, focus ?? -1); gl.uniform1f(u.dpr, dpr); };
@@ -76,6 +76,7 @@ const api = {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     use(tree, tree.buf, 16, [['pos', 3, gl.SHORT, false, 0], ['born', 1, gl.SHORT, true, 6], ['rad', 1, gl.SHORT, false, 8], ['dir', 3, gl.BYTE, true, 10], ['ridge', 1, gl.BYTE, true, 13], ['id', 1, gl.UNSIGNED_BYTE, false, 14]]);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, tree.ix); set(tree); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+    if (!leafy) return;
     gl.enable(gl.BLEND); gl.depthMask(false);
     use(leaf, leaf.buf, 32, [['pos', 3, gl.FLOAT, false, 0], ['look', 4, gl.FLOAT, false, 12], ['id', 1, gl.FLOAT, false, 28]]); set(leaf); gl.drawArrays(gl.POINTS, 0, leaves);
   }
