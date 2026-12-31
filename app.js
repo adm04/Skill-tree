@@ -65,6 +65,7 @@ const toolIcon = t => `<img class="ico" src="assets/icons/${t.i}.svg" alt="" loa
 let view = 'skills', mode = 'graph', panel = null; // panel: {type:'disc'|'skill'|'cat', id}
 const CATS = [['Coding', 'Coding & Dev'], ['Models', 'Models & APIs'], ['Video', 'Video & Cinema'], ['Image', 'Image & Design'], ['Audio', 'Audio & Voice'], ['Agents', 'Agents & Automation'], ['Infra', 'Infra & GPUs'], ['Local', 'Local & Open'], ['Growth', 'Growth & Content']];
 function setView(v) {
+  if (v === 'notes') return openPanel({ type: 'notes' });
   if (v !== view && view !== 'contribute') body.dataset.last = view;
   if (v === 'skills' && view !== 'skills') lift = 1;
   view = v; body.dataset.view = v; closePanel(); hideTip(); paintTabs(); kick();
@@ -77,23 +78,27 @@ function paintTabs() {
 }
 function hue() {
   const d = panel?.type === 'disc' ? discs[panel.id] : panel?.type === 'skill' ? skillMap[panel.id].disc : view === 'skills' ? (mode === 'wheel' ? discs[Math.max(0, shown)] : gFocus !== null ? discs[gFocus] : null) : null;
-  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
+  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTE.c, NOTE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
 }
 function openPanel(p) {
-  if (p.type !== 'cat' && view !== 'skills') { view = 'skills'; body.dataset.view = view; }
-  if (p.type === 'cat' && view !== 'tools') { view = 'tools'; body.dataset.view = view; }
-  panel = p; body.dataset.panel = p.type === 'cat' ? 'tools' : 'topic'; $('#panel').inert = false; hideTip();
-  if (p.type !== 'cat') spinTo(p.type === 'disc' ? p.id : skillMap[p.id].disc.i);
-  ({ disc: drawDisc, skill: drawSkill, cat: drawCat })[p.type](p.id);
+  keepNote();
+  view = body.dataset.view = { cat: 'tools', notes: 'notes', note: 'notes' }[p.type] || 'skills';
+  panel = p; body.dataset.panel = { cat: 'tools', notes: 'notes' }[p.type] || 'topic'; $('#panel').inert = false; hideTip();
+  if (view === 'skills') spinTo(p.type === 'disc' ? p.id : skillMap[p.id].disc.i);
+  ({ disc: drawDisc, skill: drawSkill, cat: drawCat, notes: drawNotes, note: drawNote })[p.type](p.id);
   $('#panelBody').scrollTop = 0; paintTabs();
 }
-function closePanel() { if (!panel) return; panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
-function back() { panel?.type === 'skill' ? openPanel({ type: 'disc', id: skillMap[panel.id].disc.i }) : closePanel(); }
+function closePanel() { if (!panel) return; keepNote(); panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
+function back() {
+  if (panel?.type === 'skill') openPanel({ type: 'disc', id: skillMap[panel.id].disc.i });
+  else if (panel?.type === 'note' && !panel.graph) openPanel({ type: 'notes' });
+  else if (view === 'notes') setView('skills'); else closePanel();
+}
 
 /* ---------- panels ---------- */
 const PB = $('#panelBody');
 const check = (on, attr, label) => `<button class="check${on ? ' on' : ''}" ${attr} role="checkbox" aria-checked="${on}" aria-label="${h(label)}">${ico('check')}</button>`;
-const hero = (title, desc, n, acts) => `<header class="hero glow"><div><h2>${h(title)}</h2><p class="p-desc">${h(desc)}</p></div><div class="side">${dotnum(n)}<small>free materials</small></div><div class="acts">${acts}</div></header>`;
+const hero = (title, desc, n, acts, unit = 'free materials') => `<header class="hero glow"><div><h2>${h(title)}</h2><p class="p-desc">${h(desc)}</p></div><div class="side">${dotnum(n)}<small>${unit}</small></div><div class="acts">${acts}</div></header>`;
 function drawDisc(i) {
   const d = discs[i], done = d.s.filter(s => store.learned.has(s.id)).length, all = done === d.s.length;
   const tools = C.tools.filter(t => d.cats.includes(t.c)).sort((a, b) => d.cats.indexOf(a.c) - d.cats.indexOf(b.c));
@@ -139,9 +144,12 @@ function drawCat(cat, q = '') {
   $('#flt').oninput = e => paint(e.target.value.trim().toLowerCase()); paint('');
 }
 $('#panel').addEventListener('click', e => {
-  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature]'); if (!t) return;
+  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature],[data-note],[data-go],[data-do]'); if (!t) return;
   const v = t.dataset, keep = PB.scrollTop;
   if ('back' in v) back();
+  else if (v.note) openPanel({ type: 'note', id: v.note, graph: panel.graph });
+  else if (v.go) { e.preventDefault(); followLink(v.go); }
+  else if (v.do) noteAction[v.do]();
   else if (v.learn) { flip('learned', v.learn); drawDisc(panel.id); PB.scrollTop = keep; }
   else if (v.skill) openPanel({ type: 'skill', id: v.skill });
   else if (v.disc) openPanel({ type: 'disc', id: +v.disc });
@@ -152,6 +160,110 @@ $('#panel').addEventListener('click', e => {
   else if ('more' in v) { flt.n += 40; drawList(); }
   else if (v.stack) { flip('stack', v.stack); const on = store.stack.has(v.stack); t.classList.toggle('on', on); t.textContent = on ? 'In stack' : '+ Stack'; }
   else if ('feature' in v) openModal('#planModal');
+});
+
+/* ---------- notes ---------- */
+const NT = window.NOTES, NOTE = { i: 'note', n: 'Your notes', c: '#d9d2ff', c2: '#6a5cff' }; NOTE.rgb = rgbOf(NOTE.c); NOTE.rgb2 = rgbOf(NOTE.c2);
+const CATNAMES = new Map(discs.flatMap(d => [[NT.key(d.n), { type: 'disc', id: d.i, n: d.n, sub: 'Topic' }], ...d.s.map(s => [NT.key(s.n), { type: 'skill', id: s.id, n: s.n, sub: 'Skill' }])]));
+let notes = NT.load(), notesStale = true, editing = false, typed = false, typeT, toastT, undo = null, incoming = null;
+const names = () => new Map([...notes.map(n => [NT.key(n.title), { type: 'note', id: n.id, n: n.title, sub: 'Note' }]), ...CATNAMES]);
+const noteOf = id => notes.find(n => n.id === id), plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
+function toast(text, onUndo) {
+  undo = onUndo; $('#toast').innerHTML = `<span>${h(text)}</span>${onUndo ? '<button class="mini">Undo</button>' : ''}`; $('#toast').classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 9000);
+}
+$('#toast').onclick = e => { if (e.target.closest('button') && undo) { $('#toast').classList.remove('on'); undo(); undo = null; } };
+function saveNotes() { notesStale = true; if (!NT.save(notes)) toast('Your browser couldn’t save this. Export your notes now so you don’t lose them.'); }
+// write what is on screen back to the open note
+function keepNote() {
+  clearTimeout(typeT); const n = panel?.type === 'note' && noteOf(panel.id), ti = $('#nTitle'), ta = $('#nBody'); if (!n || !ti) return;
+  let changed = typed; if (typed && ta) n.body = ta.value; typed = false;
+  const t = NT.cleanTitle(ti.value), was = n.title, owner = names().get(NT.key(t));
+  if (t && t !== was) {
+    if (owner && owner.id !== n.id) toast(`“${t}” is already a ${owner.sub.toLowerCase()}. The title stays “${was}”.`);
+    else { n.title = t; notes.forEach(x => { x.body = NT.relink(x.body, was, t); }); if (ta && ta.value !== n.body) ta.value = n.body; changed = true; }
+  }
+  if (ti.value !== n.title) ti.value = n.title;
+  if (changed) { n.updated = new Date().toISOString(); saveNotes(); }
+}
+function addNote(title) { const n = NT.make(NT.freeTitle(title, names())); keepNote(); notes.push(n); saveNotes(); editing = true; openPanel({ type: 'note', id: n.id, graph: panel?.graph }); return n; }
+function followLink(name) { const r = names().get(NT.key(name)); if (!r) addNote(NT.cleanTitle(name)); else { editing = false; openPanel({ type: r.type, id: r.id, graph: r.type === 'note' && panel.graph }); } }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function drawNotes() {
+  editing = false; const count = {}; const all = names(), out = new Map(notes.map(n => [n.id, NT.targets(n.body)]));
+  for (const [id, ts] of out) for (const t of ts) { const r = all.get(t); if (r?.type === 'note' && r.id !== id) count[r.id] = (count[r.id] || 0) + 1; }
+  PB.innerHTML = hero('Your notes', 'Write what you learn. Type [[ in a note to link it to a topic, a skill or another note, and it joins the graph.', notes.length, `<button class="cta" data-do="add">${ico('note')}New note</button><button class="cta quiet" data-do="import">${ico('upload')}Import</button>${notes.length ? `<button class="cta quiet" data-do="exportAll">${ico('download')}Export all</button>` : ''}<span>Saved only in this browser. Export to keep a backup.</span>`, notes.length === 1 ? 'note' : 'notes')
+  + `<div class="grid">${[...notes].sort((a, b) => b.updated.localeCompare(a.updated)).map((n, j) => `<div class="skill glow" data-note="${h(n.id)}" style="--gx:${[12, 88, 50, 24, 76, 50][j % 6]}%"><div class="skill-top"><button>${h(n.title)}</button></div><p class="n-peek">${h(n.body.slice(0, 400).replace(/\[\[(?:[^\[\]|\n]+\|)?([^\[\]\n]+)\]\]/g, '$1').replace(/^[#>\s-]+|[*`]/gm, '')) || 'Empty note'}</p><div class="skill-sub">${plural(out.get(n.id).length, 'link')}, ${plural(count[n.id] || 0, 'backlink')}</div></div>`).join('') || '<div class="empty">No notes yet. Start one, or import Markdown files.</div>'}</div>`;
+}
+function drawNote(id) {
+  const n = noteOf(id); if (!n) return openPanel({ type: 'notes' }); typed = false;
+  const all = names(), k = NT.key(n.title), from = notes.filter(x => x !== n && NT.targets(x.body).includes(k));
+  PB.innerHTML = `<header class="hero glow n-head"><input id="nTitle" value="${h(n.title)}" maxlength="120" autocomplete="off" aria-label="Note title"><div class="acts"><button class="cta" data-do="toggle">${editing ? ico('check') + 'Done' : ico('edit') + 'Edit'}</button><button class="cta quiet" data-do="exportOne">${ico('download')}Export</button><button class="cta quiet" data-do="remove">${ico('trash')}Delete</button></div></header>`
+  + (editing ? `<div class="n-edit"><textarea id="nBody" placeholder="Write in Markdown. Type [[ to link." aria-label="Note text" aria-autocomplete="list" aria-controls="nPick">${'\n' + h(n.body)}</textarea><div id="nPick" class="n-pick" role="listbox" aria-label="Link to"></div></div>`
+    : `<article class="n-read">${NT.render(n.body, t => all.has(NT.key(t))) || '<p class="empty">This note is empty.</p>'}</article>`)
+  + `<h3 class="p-sec">Backlinks</h3><div class="linked">${from.map(x => `<button data-note="${h(x.id)}"><i class="dot" style="--d:${NOTE.c}"></i>${h(x.title)}</button>`).join('') || '<div class="empty">No other notes link here yet.</div>'}</div>`;
+  $('#nTitle').onchange = keepNote; $('#nTitle').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); keepNote(); $('#nBody')?.focus(); } };
+  if (editing) wireEditor();
+}
+function wireEditor() {
+  const ta = $('#nBody'), pick = $('#nPick'); let list = [], at = 0, i = 0;
+  const grow = () => { const y = PB.scrollTop; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; PB.scrollTop = y; };
+  const shut = () => { list = []; pick.classList.remove('on'); ta.removeAttribute('aria-activedescendant'); };
+  const paint = () => { pick.innerHTML = list.map((r, j) => `<button id="nOpt${j}" role="option" tabindex="-1" aria-selected="${j === i}" class="hit${j === i ? ' sel' : ''}" data-j="${j}"><span>${h(r.n)}</span><span>${r.sub}</span></button>`).join(''); pick.classList.add('on'); ta.setAttribute('aria-activedescendant', 'nOpt' + i); };
+  const suggest = () => {
+    const pre = ta.value.slice(0, ta.selectionStart), m = ta.selectionStart === ta.selectionEnd && /\[\[([^\[\]|\n]*)$/.exec(pre); if (!m) return shut();
+    const s = m[1].trim().toLowerCase(); at = pre.length - m[1].length; i = 0;
+    list = [...names().values()].filter(r => r.id !== panel.id && r.n.toLowerCase().includes(s)).sort((a, b) => b.n.toLowerCase().startsWith(s) - a.n.toLowerCase().startsWith(s)).slice(0, 6); if (!list.length) return shut();
+    const c = document.createElement('div'), mark = document.createElement('span'); c.className = 'n-mirror'; c.textContent = pre; mark.textContent = '|'; c.append(mark); ta.parentNode.append(c); // find the caret
+    pick.style.top = mark.offsetTop + 32 + 'px'; pick.style.left = Math.max(0, Math.min(mark.offsetLeft, ta.offsetWidth - 330)) + 'px'; c.remove(); paint();
+  };
+  const choose = j => { const end = ta.selectionStart, close = ta.value.startsWith(']]', end) ? 2 : 0, r = list[j]; ta.focus(); ta.setSelectionRange(at, end + close); document.execCommand('insertText', false, r.n + ']]'); shut(); }; // execCommand keeps undo working
+  ta.oninput = () => { typed = true; grow(); suggest(); clearTimeout(typeT); typeT = setTimeout(keepNote, 400); };
+  ta.onclick = suggest; ta.onblur = shut;
+  ta.onkeydown = e => {
+    if (!list.length || e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { i = (i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; paint(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') choose(i); else if (e.key === 'Escape') { e.stopPropagation(); shut(); }
+    else { if (/^(Arrow|Home|End|Page)/.test(e.key)) shut(); return; }
+    e.preventDefault();
+  };
+  pick.onpointerdown = e => { e.preventDefault(); const b = e.target.closest('button'); if (b) choose(+b.dataset.j); };
+  grow();
+}
+const noteAction = {
+  add() { addNote('Untitled note'); $('#nTitle').focus(); $('#nTitle').select(); },
+  toggle() { keepNote(); editing = !editing; drawNote(panel.id); $(editing ? '#nBody' : '[data-do=toggle]').focus(); },
+  remove() {
+    keepNote(); const n = noteOf(panel.id); notes = notes.filter(x => x !== n); saveNotes(); back();
+    toast(`Deleted “${n.title}”.`, () => { keepNote(); n.title = NT.freeTitle(n.title, names()); notes.push(n); saveNotes(); if (panel?.type === 'notes') drawNotes(); kick(); });
+  },
+  exportOne() { keepNote(); const n = noteOf(panel.id); download(new Blob([NT.toFile(n)], { type: 'text/markdown' }), NT.fileName(n.title)); },
+  exportAll() { download(NT.exportAll(notes), 'ai-skill-tree-notes.zip'); },
+  import() { $('#nFiles').click(); }
+};
+$('#nFiles').onchange = async e => {
+  const files = [...e.target.files], bad = []; e.target.value = ''; incoming = [];
+  for (const f of files) try {
+    const isZip = /\.zip$/i.test(f.name), all = isZip ? await NT.unzip(await f.arrayBuffer()) : [[f.name, await f.text()]];
+    if (!all.length) throw new Error('No Markdown inside'); incoming.push(...all.map(x => NT.fromFile(...x)));
+  } catch { bad.push(f.name); }
+  if (bad.length) toast(`Couldn’t read ${bad.join(', ')}. Choose .md files, or a .zip of them.`);
+  if (!incoming.length) return; const n = NT.clashes(notes, incoming).length;
+  if (!n) return finishImport('skip', bad);
+  $('#impText').textContent = `${plural(n, 'imported note')} ${n === 1 ? 'has' : 'have'} the same title as one of yours, but different text.`; openModal('#impModal'); $('#impModal [data-how]').focus();
+};
+function finishImport(how, bad = []) {
+  const r = NT.merge(notes, incoming, how, CATNAMES.keys()); incoming = null; notes = r.list; notesStale = true;
+  if (panel?.type === 'notes') drawNotes(); if (!NT.save(notes)) return saveNotes();
+  toast(`Imported ${plural(r.added, 'new note')}${r.replaced ? `, replaced ${r.replaced}` : ''}${r.skipped ? `, skipped ${r.skipped}` : ''}.${bad.length ? ` Couldn’t read ${bad.join(', ')}.` : ''}`);
+}
+$('#impModal').addEventListener('click', e => { const b = e.target.closest('[data-how]'); if (b) { closeModals(); finishImport(b.dataset.how); } });
+addEventListener('pagehide', keepNote); document.addEventListener('visibilitychange', () => { if (document.hidden) keepNote(); });
+addEventListener('storage', e => { // another tab changed the notes
+  if (e.key !== NT.KEY && e.key !== null) return; const mine = typed && panel?.type === 'note' && noteOf(panel.id);
+  notes = NT.load(); notesStale = true;
+  if (mine) { if (!noteOf(mine.id)) notes.push(mine); keepNote(); } else if (panel?.type === 'notes') drawNotes(); else if (panel?.type === 'note') drawNote(panel.id);
+  kick();
 });
 
 /* ---------- canvas helpers ---------- */
@@ -365,12 +477,25 @@ function buildGraph() {
   C.links.forEach(([a, b]) => link(disc[a], disc[b], 'dd'));
   window.GRAPH.forEach(([n, u, ids], i) => { const p = skill[ids[0]], a = i * 2.4, m = add({ t: 'mat', d: p.d, u, n, r: ids.length > 1 ? 2.5 : 1.9, x: p.x + 20 * Math.cos(a), y: p.y + 20 * Math.sin(a) }); ids.forEach((id, k) => link(skill[id], m, k ? 'x' : 'm')); });
   const sim = F.forceSimulation(nodes).stop()
-    .force('link', F.forceLink(links).distance(l => ({ dd: 210, ds: 52, m: 19, x: 90 })[l.t]).strength(l => ({ dd: .025, ds: .75, m: .8, x: .015 })[l.t]))
-    .force('charge', F.forceManyBody().strength(n => ({ disc: -620, skill: -120, mat: -13 })[n.t]).distanceMax(620))
+    .force('link', F.forceLink(links).distance(l => ({ dd: 210, ds: 52, m: 19, x: 90, n: 70 })[l.t]).strength(l => ({ dd: .025, ds: .75, m: .8, x: .015, n: .06 })[l.t]))
+    .force('charge', F.forceManyBody().strength(n => ({ disc: -620, skill: -120, mat: -13, note: -90 })[n.t]).distanceMax(620))
     .force('hit', F.forceCollide(n => n.r + (n.t === 'disc' ? 8 : 1.6)))
     .force('x', F.forceX().strength(.055)).force('y', F.forceY().strength(.055)).alphaDecay(.022);
   sim.tick(calm.matches ? 300 : 110);
-  g = { nodes, links, disc, skill, sim, live: !calm.matches, touched: false, rad: 500 };
+  g = { nodes, links, disc, skill, note: {}, sim, live: !calm.matches, touched: false, rad: 500 }; notesStale = true;
+}
+// bring note nodes in line with the saved notes, leaving everything else where it is
+function syncNotes() {
+  notesStale = false; const old = g.note, all = names(), F = g.sim; if (!notes.length && !Object.keys(old).length) return;
+  for (const id in old) for (const m of old[id].near) m.near.delete(old[id]);
+  g.note = {}; gHot = null; g.nodes = g.nodes.filter(n => n.t !== 'note'); g.links = g.links.filter(l => l.t !== 'n');
+  for (const n of notes) g.nodes.push(g.note[n.id] = Object.assign(old[n.id] || { t: 'note', d: NOTE, id: n.id, r: 7 }, { n: n.title, near: new Set() }));
+  for (const n of notes) for (const t of NT.targets(n.body)) {
+    const a = g.note[n.id], r = all.get(t), b = r && { disc: g.disc, skill: g.skill, note: g.note }[r.type][r.id];
+    if (b && b !== a && !a.near.has(b)) { a.near.add(b); b.near.add(a); g.links.push({ source: a, target: b, t: 'n' }); }
+  }
+  notes.forEach((n, i) => { const a = g.note[n.id]; if (a.x !== undefined) return; const at = [...a.near].filter(m => m.x !== undefined), mid = k => at.reduce((v, m) => v + m[k], 0) / (at.length || 1) * .85; a.x = mid('x') + 24 * Math.cos(i * 2.4); a.y = mid('y') + 24 * Math.sin(i * 2.4); });
+  F.nodes(g.nodes); F.force('link').links(g.links); F.alpha(Math.max(F.alpha(), .2)); if (calm.matches) F.tick(120); else g.live = true;
 }
 function paintCard() {
   const c = $('#gcard');
@@ -409,6 +534,7 @@ function zoomBy(f, x = vw / 2, y = vh / 2, anim = true) {
   g.touched = true; if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
 }
 function frameGraph(dt) {
+  if (notesStale) { syncNotes(); if (calm.matches && !g.touched) fit(false); }
   if (g.live) { g.sim.tick(); g.rad = Math.max(...g.nodes.map(n => Math.hypot(n.x, n.y))) * 1.07; if (g.sim.alpha() < .012 && !gDrag?.node) g.live = false; if (!g.touched && !camTo) fit(false); }
   if (camTo) { const k = 1 - Math.pow(.991, dt); for (const p in cam) cam[p] += (camTo[p] - cam[p]) * k; if (Math.abs(camTo.k - cam.k) < .002 && Math.abs(camTo.x - cam.x) + Math.abs(camTo.y - cam.y) < .6) { cam = camTo; camTo = null; } }
   drawGraph(); if (g.live || camTo) kick();
@@ -420,34 +546,35 @@ function halo(d) {
 }
 function drawGraph() {
   const x = GX, k = cam.k, z = Math.max(.62, Math.min(1.7, Math.sqrt(k))), X = n => n.x * k + cam.x, Y = n => n.y * k + cam.y;
-  const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus;
+  const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus || (n.t === 'note' && [...n.near].some(m => m.d.i === gFocus));
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.lineCap = 'round';
   for (const l of g.links) {
     const a = l.source, b = l.target; if (!showMat && (l.t === 'm' || l.t === 'x')) continue;
-    const on = gHot ? a === gHot || b === gHot : gFocus === null || (a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on;
+    const on = gHot ? a === gHot || b === gHot : gFocus === null || (l.t === 'n' ? lit(a) && lit(b) : a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on;
     x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b));
-    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (l.t === 'ds' ? .6 : .34) : .07})`;
-    x.lineWidth = strong ? 1.5 : l.t === 'ds' ? 1.1 : .75; x.stroke();
+    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (l.t === 'ds' || l.t === 'n' ? .6 : .34) : .07})`;
+    x.lineWidth = strong ? 1.5 : l.t === 'ds' || l.t === 'n' ? 1.1 : .75; x.stroke();
   }
   for (const n of g.nodes) {
     if (n.t === 'mat' && !showMat) continue; const px = X(n), py = Y(n), r = n.r * z; if (px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
     const on = lit(n), read = n.t === 'mat' && store.read.has(n.u), done = n.t === 'skill' && store.learned.has(n.s.id);
     if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(n.d), px - q, py - q, q * 2, q * 2); }
     x.globalAlpha = on ? (n.t === 'mat' && !read ? .72 : 1) : .13;
-    if (n.t === 'disc') { const f = x.createRadialGradient(px - r * .3, py - r * .45, r * .1, px, py, r); f.addColorStop(0, '#fff'); f.addColorStop(.4, n.d.c); f.addColorStop(1, n.d.c2); x.fillStyle = f; } else x.fillStyle = read ? '#fff' : n.d.c;
+    if (n.t === 'disc' || n.t === 'note') { const f = x.createRadialGradient(px - r * .3, py - r * .45, r * .1, px, py, r); f.addColorStop(0, '#fff'); f.addColorStop(.4, n.d.c); f.addColorStop(1, n.d.c2); x.fillStyle = f; } else x.fillStyle = read ? '#fff' : n.d.c;
     x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
     if (done) { x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.beginPath(); x.arc(px, py, r + 2.6, 0, TAU); x.stroke(); }
   }
   x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round'; const used = [];
   const label = (n, size, w, a) => {
     const px = X(n); let py = Y(n) + n.r * z + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
-    const t = n.t === 'mat' && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = x.measureText(t).width / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
+    const t = (n.t === 'mat' || n.t === 'note') && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = x.measureText(t).width / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
     if (clash()) { py = Y(n) - n.r * z - size - 6; if (clash()) return; } used.push(box);
     x.globalAlpha = a; x.strokeStyle = 'rgba(5,5,7,.8)'; x.lineWidth = 3.5; x.strokeText(t, px, py); x.fillStyle = '#f4f4f8'; x.fillText(t, px, py);
   };
   if (gHot && gHot.t !== 'mat') label(gHot, 13, 600, 1);
   const small = vw < 700; for (const n of g.disc) if (n !== gHot) label(n, small ? 10.5 : 12.5, 600, lit(n) ? 1 : .22);
   const sa = Math.max(0, Math.min(1, (k - .85) / .4)); for (const id in g.skill) { const n = g.skill[id], on = lit(n), f = on && (gFocus !== null || gHot); if (n !== gHot && (f || (sa && on))) label(n, 11, 500, f ? .95 : sa * .85); }
+  for (const id in g.note) { const n = g.note[id]; if (n !== gHot && (lit(n) ? notes.length <= 40 || k > 1.1 || gFocus !== null || gHot : gFocus === null && !gHot)) label(n, 11, 500, lit(n) ? .95 : .2); }
   if (showMat && k > 3) for (const n of g.nodes) if (n.t === 'mat' && lit(n)) label(n, 10, 400, .75);
   x.globalAlpha = 1;
 }
@@ -475,7 +602,7 @@ graph.addEventListener('pointermove', e => {
   }
   if (e.pointerType === 'touch') return;
   const n = hitGraph(e.clientX, e.clientY); graph.classList.toggle('point', !!n);
-  if (n) { const y = n.y * cam.k + cam.y - n.r * 1.7 - 12; showTip(n.x * cam.k + cam.x, y, n.n, n.t === 'disc' ? `${n.d.s.length} skills · ${num(n.d.total)} materials` : n.t === 'skill' ? `${n.d.n} · ${num(n.s.c)} materials` : [source(n.u).n, n.near.size > 1 && `links ${n.near.size} skills`].filter(Boolean).join(' · ')); } else tip.classList.remove('on');
+  if (n) { const y = n.y * cam.k + cam.y - n.r * 1.7 - 12; showTip(n.x * cam.k + cam.x, y, n.n, n.t === 'disc' ? `${n.d.s.length} skills · ${num(n.d.total)} materials` : n.t === 'skill' ? `${n.d.n} · ${num(n.s.c)} materials` : n.t === 'note' ? 'Note · ' + plural(n.near.size, 'connection') : [source(n.u).n, n.near.size > 1 && `links ${n.near.size} skills`].filter(Boolean).join(' · ')); } else tip.classList.remove('on');
   if (n !== gHot) { gHot = n; kick(); }
 });
 const gEnd = e => {
@@ -483,7 +610,7 @@ const gEnd = e => {
   if (d.moved) { if (d.node) d.node.fx = d.node.fy = null; return kick(); }
   if (e.type === 'pointercancel') return; const n = d.node;
   if (!n) { if (gFocus !== null) focusGraph(null); return; }
-  if (n.t === 'mat') window.open(n.u, '_blank', 'noopener'); else if (n.t === 'skill') openPanel({ type: 'skill', id: n.s.id }); else gFocus === n.d.i ? openPanel({ type: 'disc', id: n.d.i }) : focusGraph(n.d.i);
+  if (n.t === 'mat') window.open(n.u, '_blank', 'noopener'); else if (n.t === 'skill') openPanel({ type: 'skill', id: n.s.id }); else if (n.t === 'note') { editing = false; openPanel({ type: 'note', id: n.id, graph: true }); } else gFocus === n.d.i ? openPanel({ type: 'disc', id: n.d.i }) : focusGraph(n.d.i);
 };
 graph.addEventListener('pointerup', gEnd); graph.addEventListener('pointercancel', gEnd); graph.addEventListener('pointerleave', () => { if (!gDrag) { hideTip(); kick(); } });
 $('#gIn').onclick = () => zoomBy(1.5); $('#gOut').onclick = () => zoomBy(1 / 1.5); $('#gFit').onclick = () => { if (gFocus !== null) focusGraph(null); else { g.touched = false; fit(); } };
@@ -491,20 +618,22 @@ $('#gMat').onclick = e => { showMat = !showMat; e.currentTarget.setAttribute('ar
 
 /* ---------- find ---------- */
 const q = $('#q'); let hits = [], sel = 0, opener = null, findT;
-q.placeholder = `Search ${num(C.total)} materials, skills, disciplines, or tools...`;
+q.placeholder = `Search ${num(C.total)} materials, skills, disciplines, tools, or notes...`;
 $('#chips').innerHTML = ['vibecoding', 'comfyui', 'filmmaking', 'ollama', 'mcp'].map(c => `<button>${c}</button>`).join('');
 $('#chips').onclick = e => { if (e.target.tagName === 'BUTTON') { q.value = e.target.textContent; q.focus(); search(); } };
 function openModal(id) { opener = document.activeElement; hideTip(); $(id).classList.add('on'); if (id === '#findModal') { q.select(); q.focus(); search(); } else $(id).querySelector('a')?.focus(); }
 function closeModals() { let any = false; document.querySelectorAll('.backdrop.on').forEach(m => { m.classList.remove('on'); any = true; }); if (any) opener?.focus?.(); return any; }
 document.querySelectorAll('.backdrop').forEach(b => b.addEventListener('click', e => { if (e.target === b || e.target.closest('[data-close]')) closeModals(); }));
 let allData = null;
-function loadAll() { return allData ||= Promise.allSettled(Object.keys(skillMap).map(loadSkill)).then(() => { $('#findNote').textContent = 'Jump directly to any discipline, skill, or tool'; }); }
+function loadAll() { return allData ||= Promise.allSettled(Object.keys(skillMap).map(loadSkill)).then(() => { $('#findNote').textContent = 'Jump directly to any discipline, skill, tool, or note'; }); }
 function search() {
   const s = q.value.trim().toLowerCase(), words = s.split(/\s+/).filter(Boolean), m = t => { t = t.toLowerCase(); return words.every(w => t.includes(w)); };
-  hits = [];
+  hits = []; const noteHit = n => hits.push({ n: n.title, sub: 'Note', go: () => { editing = false; openPanel({ type: 'note', id: n.id }); } });
+  if (s) notes.forEach(n => { if (m(n.title)) noteHit(n); });
   discs.forEach(d => { if (!s || m(d.n + ' ' + d.id)) hits.push({ n: d.n, sub: `Discipline · ${d.s.length} skills`, go: () => openPanel({ type: 'disc', id: d.i }) }); });
   if (s) {
     discs.forEach(d => d.s.forEach(k => { if (m(k.n + ' ' + d.n + ' ' + k.d)) hits.push({ n: k.n, sub: `${d.n} · ${num(k.c)} materials`, go: () => openPanel({ type: 'skill', id: k.id }) }); }));
+    notes.forEach(n => { if (!m(n.title) && m(n.title + ' ' + n.body)) noteHit(n); });
     C.tools.forEach(t => { if (m(t.n + ' ' + t.k + ' ' + t.d)) hits.push({ n: t.n, sub: `Tool · ${t.p}`, url: t.u }); });
     if (s.length > 1) {
       let n = 0; const seen = new Set();
