@@ -55,6 +55,7 @@ To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitH
 | `data/catalog.js` | Topics, skills, tools, connections |
 | `data/graph.js` | The sample of resources drawn as dots in the graph |
 | `tree.js`, `data/tree.js` | The 3D tree: how it is drawn, and its model |
+| `loader.js` | The loading screen |
 | `tree/build.mjs` | Sculpts the model. Run `node tree/build.mjs` after adding or removing topics or skills |
 | `data/<skill>.js` | Resources, as `[title, type, url, level, author]` |
 

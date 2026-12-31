@@ -766,8 +766,8 @@ async function boot() {
   const t0 = performance.now(); let i = 0, seen = 0;
   while (seen < 1) {
     const end = performance.now() + 12; while (i < ticks && performance.now() < end) { g.sim.tick(); i++; }
-    seen = calm.matches || document.hidden ? i / ticks : Math.min(i / ticks, (performance.now() - t0) / 1500); // long enough to see the tree grow
-    $('#loader').style.setProperty('--p', seen); box.innerHTML = dotnum(Math.round(C.total * seen)); if (!document.hidden) await new Promise(r => setTimeout(r));
+    seen = calm.matches || document.hidden ? i / ticks : Math.min(i / ticks, (performance.now() - t0) / 2600); // long enough to see the tree grow
+    window.SPROUT(seen, performance.now()); box.innerHTML = dotnum(Math.round(C.total * seen)); if (!document.hidden) await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 100); }); // the timer covers a tab hidden mid-way
   }
   g.live = !calm.matches; booted = true; T3.start($('#tree'), kick); setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
   body.classList.add('ready');

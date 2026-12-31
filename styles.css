@@ -30,11 +30,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;opacity:0;visibility:hidden
 .glow{position:relative;background:radial-gradient(130% 62% at 50% -6%,color-mix(in srgb,var(--c) 88%,#fff 4%) 0%,color-mix(in srgb,var(--c) 52%,var(--c2)) 26%,color-mix(in srgb,var(--c2) 46%,transparent) 56%,transparent 84%),#0b0812;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent),inset 0 0 34px color-mix(in srgb,var(--c) 42%,transparent),0 24px 90px color-mix(in srgb,var(--c2) 26%,transparent)}
 .dotnum{display:block;height:auto;width:auto;overflow:visible}
 
-.loader{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(45% 45% at 50% 50%,rgba(190,95,15,.26),transparent),var(--bg);transition:opacity .6s,visibility .6s}.ready .loader{opacity:0;visibility:hidden}
-.sprout{width:min(320px,68vw);height:auto;overflow:visible;filter:drop-shadow(0 0 14px rgba(255,170,60,.5))} /* --p, the loading progress, is set in app.js */
-.sprout path{fill:none;stroke:#e8962c;stroke-linecap:round;stroke-dasharray:1 2;--g:clamp(0,(var(--p,0) - var(--at)) / var(--for),1);stroke-dashoffset:calc(1.02 - 1.02 * var(--g));opacity:min(1,var(--g) * 20)}
-.sprout circle{stroke:none;fill:#ffc766;transform-box:fill-box;transform-origin:center;transform:scale(clamp(0,(var(--p,0) - var(--at)) * 9,1))}.sprout circle:nth-child(3n){fill:#fff0c0}.sprout circle:nth-child(4n){fill:#e08a1e}
-#loadNum svg{height:26px}
+.loader{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(45% 45% at 50% 50%,rgba(190,95,15,.26),transparent),var(--bg);transition:opacity .8s,visibility .8s}.ready .loader{opacity:0;visibility:hidden}
+#sprout{opacity:1;visibility:visible;pointer-events:none;transition:transform .9s cubic-bezier(.5,0,.8,.4)}.ready #sprout{transform:scale(1.35)}
+#loadNum{position:absolute;top:min(calc(100% - 52px),calc(50% + min(39vh,350px)))}#loadNum svg{height:26px}
 .skel{height:76px;margin-bottom:9px;border-radius:24px;background:var(--fill);animation:pulse 1.1s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.35}}
 
 .brand{position:fixed;z-index:30;top:18px;left:28px;display:flex;align-items:center;gap:10px;font:600 17px/1 var(--head);letter-spacing:-.01em}.brand img{width:30px;height:30px}
