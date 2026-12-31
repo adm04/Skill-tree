@@ -63,9 +63,9 @@ Found a bug or have an idea? [Open an issue](https://github.com/adm04/Skill-tree
 
 ## ©️ Copyright and credits
 
-Website code © 2026 [adm04](https://github.com/adm04).
+Website code © 2026 [adm04](https://github.com/adm04), under the [MIT License](LICENSE).
 
-This project builds on other people's work, which stays theirs:
+The MIT License covers only the website code. This project also builds on other people's work, which keeps its own terms:
 
 - 🎨 **Design and concept:** [AI Skill Tree](https://aiskilltree.xyz) by unicodef1wn. The interface code here was written from scratch.
 - 📚 **Catalog in `data/`:** © 2026 unicodef1wn and AI Skill Tree contributors, from [unicodef1wn/aiskilltree](https://github.com/unicodef1wn/aiskilltree), under the terms in [`LICENSE-CATALOG`](LICENSE-CATALOG). Keep that file with the project.
