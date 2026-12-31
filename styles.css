@@ -74,6 +74,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;opacity:0;visibility:hidden
 .strip{position:fixed;z-index:8;left:28px;right:28px;bottom:calc(26px + env(safe-area-inset-bottom));display:none;justify-content:space-between;align-items:end;pointer-events:none}[data-view=skills][data-mode=wheel]:not([data-panel]) .strip{display:flex}
 .strip p{font:500 21px/1.2 var(--head);letter-spacing:-.02em}.social{display:flex;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--mid)}.social a{display:flex;align-items:center;gap:7px;color:var(--ink);pointer-events:auto}.social a:hover{text-decoration:underline}.social .ico{width:20px;height:20px;border-radius:50%;font-size:10px}
 .strip dl{display:flex;gap:18px;text-align:right}.strip dt{font-size:12px;color:var(--mid);margin-bottom:8px}.strip .dotnum{height:18px;margin-left:auto}
+.made{position:fixed;z-index:8;left:28px;bottom:calc(20px + env(safe-area-inset-bottom));font-size:12px;color:var(--mid);pointer-events:none}[data-panel] .made,[data-view=contribute] .made{display:none}.strip>div{margin-bottom:22px}
+@media(max-width:1179px){.made{display:none}}
 @media(max-width:1379px){.strip{bottom:calc(100px + env(safe-area-inset-bottom))}}
 @media(max-width:1179px){.strip{display:none!important}} /* no room beside the wheel */
 
