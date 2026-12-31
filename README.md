@@ -1,1 +1,64 @@
-# Skill-tree
+<div align="center">
+
+# 🧠 AI Skill Tree 2027
+
+**Every AI skill, mapped as one brain.**
+An interactive map of 49,968 free learning resources across 76 AI skills.
+
+![HTML](https://img.shields.io/badge/HTML-ff5cc0?style=for-the-badge&logo=html5&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-6d3bff?style=for-the-badge&logo=css&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-22d3b6?style=for-the-badge&logo=javascript&logoColor=black)
+![No build step](https://img.shields.io/badge/build_step-none-3cc3ff?style=for-the-badge)
+![Contributions welcome](https://img.shields.io/badge/contributions-welcome-ff7a3d?style=for-the-badge)
+
+<img src="assets/preview.jpg" alt="The graph view: 17 glowing topic clusters inside a sphere of particles" width="100%">
+
+</div>
+
+## ✨ What's inside
+
+- 🕸️ **Graph:** topics, skills and resources as a living, draggable network
+- 🎡 **Wheel:** spin through 17 topics and see how they connect
+- 🧰 **Tools:** 97 AI tools in orbit, sorted by category
+- 🔎 **Find:** press `F` to search everything
+- ✅ **Progress:** mark skills as learned, saved in your browser
+
+## 🚀 Run it
+
+Open `index.html` in your browser. That's it: no install, no build step.
+
+To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitHub Pages.
+
+## 🗂️ Files
+
+| File | What it does |
+|---|---|
+| `config.js` | Title, links, contact email, pricing tiers (placeholders) |
+| `app.js` | Graph, wheel, tools orbit, panels, search |
+| `styles.css` | All styling |
+| `data/catalog.js` | Topics, skills, tools, connections |
+| `data/graph.js` | The sample of resources drawn as dots in the graph |
+| `data/<skill>.js` | Resources, as `[title, type, url, level, author]` |
+
+## 🤝 Contributing
+
+Contributions are welcome, so feel free to join in!
+
+1. 🍴 Fork this repository
+2. 🌱 Create a branch for your change
+3. 🧪 Check that it still works by opening `index.html` directly
+4. 📬 Open a pull request that says what you changed and why
+
+Found a bug or have an idea? [Open an issue](https://github.com/adm04/Skill-tree/issues). To suggest or fix a learning resource, use the [original catalog](https://github.com/unicodef1wn/aiskilltree).
+
+## ©️ Copyright and credits
+
+Website code © 2026 [adm04](https://github.com/adm04).
+
+This project builds on other people's work, which stays theirs:
+
+- 🎨 **Design and concept:** [AI Skill Tree](https://aiskilltree.xyz) by unicodef1wn. The interface code here was written from scratch.
+- 📚 **Catalog in `data/`:** © 2026 unicodef1wn and AI Skill Tree contributors, from [unicodef1wn/aiskilltree](https://github.com/unicodef1wn/aiskilltree), under the terms in [`LICENSE-CATALOG`](LICENSE-CATALOG). Keep that file with the project.
+- 🖼️ **Icons:** Hugeicons free set. Brand icons belong to their owners.
+- ⚙️ **Graph physics:** d3-force (ISC, [`vendor/LICENSE-d3`](vendor/LICENSE-d3))
+- 🔤 **Fonts:** Host Grotesk and Poppins (SIL Open Font License)

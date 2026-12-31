@@ -1,0 +1,546 @@
+(() => {
+'use strict';
+const C = window.CATALOG, S = window.SITE, TAU = Math.PI * 2;
+const $ = s => document.querySelector(s), body = document.body;
+const h = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => n.toLocaleString('en-US');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const discs = C.discs, N = discs.length, STEP = TAU / N;
+const skillMap = {};
+const rgbOf = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)).join(',');
+// neighbouring aurora hue for a topic colour: warm tones lean to violet, cool tones to blue
+function shift(c) {
+  const [R, Gg, B] = rgbOf(c).split(',').map(v => v / 255), mx = Math.max(R, Gg, B), mn = Math.min(R, Gg, B), d = mx - mn || 1;
+  const hue = (mx === R ? ((Gg - B) / d + 6) % 6 : mx === Gg ? (B - R) / d + 2 : (R - Gg) / d + 4) * 60, t = hue < 75 ? (hue + 325) % 360 : hue < 200 ? hue + 48 : hue > 300 ? hue - 50 : hue + 28;
+  const f = n => { const k = (n + t / 30) % 12; return Math.round(255 * (.56 - .4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+const ico = n => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const BITS = { 0: '01110,10001,10001,10001,10001,10001,01110', 1: '00100,01100,00100,00100,00100,00100,01110', 2: '01110,10001,00001,00010,00100,01000,11111', 3: '11110,00001,00001,01110,00001,00001,11110', 4: '00010,00110,01010,10010,11111,00010,00010', 5: '11111,10000,11110,00001,00001,10001,01110', 6: '00110,01000,10000,11110,10001,10001,01110', 7: '11111,00001,00010,00100,01000,01000,01000', 8: '01110,10001,10001,01110,10001,10001,01110', 9: '01110,10001,10001,01111,00001,00010,01100', ',': '00,00,00,00,00,01,01,10' };
+function dotnum(n) {
+  let x = 0, o = ''; for (const c of num(n)) { const g = BITS[c].split(','); g.forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') o += `<circle cx="${x + i + .5}" cy="${j + .5}" r=".39"/>`; })); x += g[0].length + 1; }
+  return `<svg class="dotnum" viewBox="0 0 ${x - 1} 8" fill="#fff" role="img" aria-label="${num(n)}">${o}</svg>`;
+}
+const paintHue = (c = '#ff5cc0', c2 = '#6d3bff') => { body.style.setProperty('--c', c); body.style.setProperty('--c2', c2); };
+discs.forEach((d, i) => {
+  d.i = i; d.total = d.s.reduce((a, s) => a + s.c, 0);
+  d.near = [...new Set(C.links.filter(l => l.includes(i)).map(l => l[0] === i ? l[1] : l[0]))].sort((a, b) => a - b);
+  d.rgb = rgbOf(d.c); d.c2 = shift(d.c); d.rgb2 = rgbOf(d.c2);
+  d.s.forEach(s => { s.disc = d; s.ticks = Math.max(8, Math.min(36, Math.round(7.65 + 4.3 * Math.log(s.c)))); skillMap[s.id] = s; });
+});
+const LEVELS = ['', 'Beginner', 'Intermediate', 'Advanced', 'Expert'];
+
+/* ---------- saved progress ---------- */
+const store = { learned: new Set(), read: new Set(), stack: new Set() };
+for (const k in store) try { store[k] = new Set(JSON.parse(localStorage.getItem('ast-' + k) || '[]')); } catch {}
+const flip = (k, id, on = !store[k].has(id)) => {
+  store[k][on ? 'add' : 'delete'](id);
+  try { localStorage.setItem('ast-' + k, JSON.stringify([...store[k]])); } catch {}
+};
+
+/* ---------- lazy skill data (script tags, so it also runs from file://) ---------- */
+const rows = {}, waits = {};
+window.AST = { load: (id, r) => { rows[id] = r; } };
+const loadSkill = id => rows[id] ? Promise.resolve(rows[id]) : waits[id] ||= new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = `data/${id}.js`; s.onload = () => ok(rows[id]); s.onerror = () => { delete waits[id]; s.remove(); no(new Error(id)); };
+  document.head.append(s);
+});
+
+/* ---------- source icons ---------- */
+const TINTS = ['#475569', '#7c3aed', '#0f766e', '#b45309', '#be123c', '#0369a1', '#4d7c0f', '#6d28d9'];
+const srcCache = {};
+function source(url) {
+  let host = ''; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+  if (srcCache[host]) return srcCache[host];
+  const m = C.sources.find(([d]) => host === d || host.endsWith('.' + d));
+  if (m) return srcCache[host] = { n: m[1], html: `<img class="ico" src="assets/icons/${m[2]}.svg" alt="" loading="lazy">` };
+  const p = host.split('.'), base = p.length > 1 ? p[p.length - 2] : host, n = base.charAt(0).toUpperCase() + base.slice(1);
+  const tint = TINTS[[...host].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
+  return srcCache[host] = { n, html: `<span class="ico" style="background:${tint}">${h(n[0] || '?')}</span>` };
+}
+const toolIcon = t => `<img class="ico" src="assets/icons/${t.i}.svg" alt="" loading="lazy">`;
+
+/* ---------- view state ---------- */
+let view = 'skills', mode = 'graph', panel = null; // panel: {type:'disc'|'skill'|'cat', id}
+const CATS = [['Coding', 'Coding & Dev'], ['Models', 'Models & APIs'], ['Video', 'Video & Cinema'], ['Image', 'Image & Design'], ['Audio', 'Audio & Voice'], ['Agents', 'Agents & Automation'], ['Infra', 'Infra & GPUs'], ['Local', 'Local & Open'], ['Growth', 'Growth & Content']];
+function setView(v) {
+  if (v !== view && view !== 'contribute') body.dataset.last = view;
+  if (v === 'skills' && view !== 'skills') lift = 1;
+  view = v; body.dataset.view = v; closePanel(); hideTip(); paintTabs(); kick();
+}
+function paintTabs() {
+  const now = view === 'skills' ? mode : view;
+  document.querySelectorAll('[data-nav]').forEach(b => { const on = b.dataset.nav === now; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); b.setAttribute('aria-label', b.textContent); });
+  document.querySelectorAll('#cats [data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === (panel?.type === 'cat' ? panel.id : '')));
+  hue();
+}
+function hue() {
+  const d = panel?.type === 'disc' ? discs[panel.id] : panel?.type === 'skill' ? skillMap[panel.id].disc : view === 'skills' ? (mode === 'wheel' ? discs[Math.max(0, shown)] : gFocus !== null ? discs[gFocus] : null) : null;
+  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
+}
+function openPanel(p) {
+  if (p.type !== 'cat' && view !== 'skills') { view = 'skills'; body.dataset.view = view; }
+  if (p.type === 'cat' && view !== 'tools') { view = 'tools'; body.dataset.view = view; }
+  panel = p; body.dataset.panel = p.type === 'cat' ? 'tools' : 'topic'; $('#panel').inert = false; hideTip();
+  if (p.type !== 'cat') spinTo(p.type === 'disc' ? p.id : skillMap[p.id].disc.i);
+  ({ disc: drawDisc, skill: drawSkill, cat: drawCat })[p.type](p.id);
+  $('#panelBody').scrollTop = 0; paintTabs();
+}
+function closePanel() { if (!panel) return; panel = null; delete body.dataset.panel; $('#panel').inert = true; lift = 1; if (g && mode === 'graph') paintCard(); paintTabs(); kick(); }
+function back() { panel?.type === 'skill' ? openPanel({ type: 'disc', id: skillMap[panel.id].disc.i }) : closePanel(); }
+
+/* ---------- panels ---------- */
+const PB = $('#panelBody');
+const check = (on, attr, label) => `<button class="check${on ? ' on' : ''}" ${attr} role="checkbox" aria-checked="${on}" aria-label="${h(label)}">${ico('check')}</button>`;
+const hero = (title, desc, n, acts) => `<header class="hero glow"><div><h2>${h(title)}</h2><p class="p-desc">${h(desc)}</p></div><div class="side">${dotnum(n)}<small>free materials</small></div><div class="acts">${acts}</div></header>`;
+function drawDisc(i) {
+  const d = discs[i], done = d.s.filter(s => store.learned.has(s.id)).length, all = done === d.s.length;
+  const tools = C.tools.filter(t => d.cats.includes(t.c)).sort((a, b) => d.cats.indexOf(a.c) - d.cats.indexOf(b.c));
+  PB.innerHTML = hero(d.n, d.d, d.total, `<button class="cta${all ? ' quiet' : ''}" data-learnall>${all ? `Clear all ${d.s.length}` : `Mark all ${d.s.length} learned`}</button><span><b>${done} of ${d.s.length}</b> skills learned</span>`)
+  + `<div class="grid">${d.s.map((s, j) => { const on = store.learned.has(s.id); return `<div class="skill glow${on ? ' done' : ''}" data-skill="${s.id}" style="--gx:${[12, 88, 50, 24, 76, 50][j % 6]}%"><div class="skill-top"><button>${h(s.n)}</button>${check(on, `data-learn="${s.id}"`, 'Mark ' + s.n + ' as learned')}</div>${dotnum(s.c)}<div class="skill-sub"><span>${s.top.map(t => source(t[1]).html).join('')}</span>${h(s.top.slice(0, 2).map(t => t[0]).join(', '))}</div></div>`; }).join('')}</div>
+  <h3 class="p-sec">Connected topics</h3><div class="linked">${d.near.map(k => `<button data-disc="${k}"><i class="dot" style="--d:${discs[k].c}"></i>${h(discs[k].n)}</button>`).join('')}</div>
+  <h3 class="p-sec">Tools for ${h(d.n)}</h3>
+  <div class="grid">${tools.map(t => `<a class="rcard" href="${h(t.u)}" target="_blank" rel="noopener">${toolIcon(t)}<div class="rbody"><div class="rhead"><div class="rtitle">${h(t.n)}</div><span class="badge">${h(t.p)}</span></div><div class="rdesc">${h(t.d)}</div></div></a>`).join('')}</div>`;
+}
+let flt = { q: '', type: 'All', n: 40 };
+async function drawSkill(id) {
+  const s = skillMap[id], d = s.disc; flt = { q: '', type: 'All', n: 40 };
+  PB.innerHTML = hero(s.n, s.d, s.c, `<button class="cta" id="learnBtn" data-learnone="${id}"></button><span>Part of <b>${h(d.n)}</b></span>`)
+  + `<div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${num(s.c)} materials..." aria-label="Filter materials"><div class="pills" id="pills"></div></div><div id="list"><div class="empty">Loading…</div></div>`;
+  footSkill(id);
+  let r; try { r = await loadSkill(id); } catch { if (panel?.id === id) $('#list').innerHTML = '<div class="empty">These materials didn’t load. Go back and open the skill again.</div>'; return; }
+  if (panel?.type !== 'skill' || panel.id !== id) return;
+  const types = ['Video', 'Docs', 'Repo', 'Course', 'Article', 'Paper', 'Tool', 'X'].filter(t => r.some(x => x[1] === t));
+  $('#pills').innerHTML = ['All', 'Top', ...types].map(t => `<button data-type="${t}" class="${t === 'All' ? 'on' : ''}">${t}</button>`).join('');
+  $('#flt').oninput = e => { flt.q = e.target.value.trim().toLowerCase(); flt.n = 40; drawList(); };
+  drawList();
+}
+function footSkill(id) { const on = store.learned.has(id), b = $('#learnBtn'); b.classList.toggle('quiet', on); b.innerHTML = on ? ico('check') + 'Learned' : 'Mark as learned'; }
+function drawList() {
+  let r = rows[panel.id];
+  if (flt.type === 'Top') r = r.slice(0, 20); else if (flt.type !== 'All') r = r.filter(x => x[1] === flt.type);
+  if (flt.q) r = r.filter(x => (x[0] + ' ' + x[4] + ' ' + x[2]).toLowerCase().includes(flt.q));
+  $('#list').innerHTML = r.slice(0, flt.n).map(([t, ty, u, l, a]) => {
+    const s = source(u), on = store.read.has(u);
+    return `<div class="res${on ? ' read' : ''}">${check(on, `data-read="${h(u)}"`, 'Mark as done')}<a class="rcard" href="${h(u)}" target="_blank" rel="noopener">${s.html}<div class="rbody"><div class="rhead"><div class="rtitle">${h(t)}</div><span class="badge">${h(ty)}</span></div><div class="rdesc">${h([s.n, a, LEVELS[l]].filter(Boolean).join(' · '))}</div></div></a></div>`;
+  }).join('') + (r.length > flt.n ? `<button class="more" data-more>Show more (${num(r.length - flt.n)} remaining)</button>` : '') || '<div class="empty">Nothing matches that filter.</div>';
+}
+function drawCat(cat, q = '') {
+  const all = C.tools.filter(t => t.c === cat);
+  PB.innerHTML = `<div class="cat-head"><h2>${h(cat)}</h2><p>${all.length} vetted tools, ordered by priority</p></div>
+  <div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${h(cat.toLowerCase())}..." aria-label="Filter tools"></div><div id="list" class="grid"></div>`;
+  const paint = q => {
+    const r = all.filter(t => (t.n + t.k + t.d).toLowerCase().includes(q));
+    $('#list').innerHTML = (r.map(t => `<div class="tool"><div class="tool-top">${toolIcon(t)}<div><div class="tool-name">${h(t.n)}</div><div class="tool-kind">${h(t.k)}</div></div></div><div class="tool-desc">${h(t.d)}</div>
+    <div class="tool-foot"><span class="badge">${h(t.p)}</span><div><button class="mini save${store.stack.has(t.i) ? ' on' : ''}" data-stack="${t.i}">${store.stack.has(t.i) ? 'In stack' : '+ Stack'}</button><a class="mini" href="${h(t.u)}" target="_blank" rel="noopener">Open</a></div></div></div>`).join('') || '<div class="empty">Nothing matches that filter.</div>')
+    + `<button class="tool glow" data-feature><div class="tool-name">Feature your AI tool here</div><div class="tool-desc">Reach people browsing ${h(cat)}.</div></button>`;
+  };
+  $('#flt').oninput = e => paint(e.target.value.trim().toLowerCase()); paint('');
+}
+$('#panel').addEventListener('click', e => {
+  const t = e.target.closest('[data-back],[data-learn],[data-skill],[data-disc],[data-learnall],[data-learnone],[data-read],[data-type],[data-more],[data-stack],[data-feature]'); if (!t) return;
+  const v = t.dataset, keep = PB.scrollTop;
+  if ('back' in v) back();
+  else if (v.learn) { flip('learned', v.learn); drawDisc(panel.id); PB.scrollTop = keep; }
+  else if (v.skill) openPanel({ type: 'skill', id: v.skill });
+  else if (v.disc) openPanel({ type: 'disc', id: +v.disc });
+  else if ('learnall' in v) { const d = discs[panel.id], on = !d.s.every(s => store.learned.has(s.id)); d.s.forEach(s => flip('learned', s.id, on)); drawDisc(d.i); PB.scrollTop = keep; }
+  else if (v.learnone) { flip('learned', v.learnone); footSkill(v.learnone); }
+  else if (v.read) { flip('read', v.read); drawList(); }
+  else if (v.type) { flt.type = v.type; flt.n = 40; $('#pills').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); drawList(); }
+  else if ('more' in v) { flt.n += 40; drawList(); }
+  else if (v.stack) { flip('stack', v.stack); const on = store.stack.has(v.stack); t.classList.toggle('on', on); t.textContent = on ? 'In stack' : '+ Stack'; }
+  else if ('feature' in v) openModal('#planModal');
+});
+
+/* ---------- canvas helpers ---------- */
+const wheel = $('#wheel'), orbit = $('#orbit'), graph = $('#graph'), W = wheel.getContext('2d'), O = orbit.getContext('2d');
+let vw = 0, vh = 0, dpr = 1, raf = 0, last = 0;
+let dirty = false;
+function kick() { dirty = true; if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+function resize() {
+  vw = innerWidth; vh = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+  for (const c of [wheel, orbit, graph, $('#dust')]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); }
+  measure(); if (g && mode === 'graph' && !panel) fit(false); kick();
+}
+const font = (w, s) => `${w} ${s}px "Host Grotesk", sans-serif`;
+
+/* ---------- skill wheel ---------- */
+let pos = 0, target = 0, shown = -1, lift = 1, hot = null, G = {}, focusBottom = 223;
+const mod = i => ((Math.round(i) % N) + N) % N;
+function measure() {
+  const f = $('#focus'); focusBottom = f.offsetTop + f.offsetHeight;
+  const phone = vw <= 760, R = Math.min(740, vw * (phone ? .8 : .54), vh * .84);
+  G = { cx: vw / 2, cy: Math.max(vh + .3016 * R - (phone ? 210 : 70), focusBottom + 18 + R + 24), R, node: R * .52, hub: R * .234, in: R * .68, out: R * .91 };
+}
+function spinTo(i) { let d = (i - pos) % N; if (d > N / 2) d -= N; if (d < -N / 2) d += N; target = Math.round(pos + d); kick(); }
+let swapT;
+function setFocus(i, force) {
+  if (i === shown && !force) return; const first = shown < 0; shown = i;
+  const paint = () => {
+    const d = discs[shown]; $('#focusTitle').textContent = d.n;
+    $('#focusSkills').innerHTML = d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('');
+    $('#focus').classList.remove('swap'); measure(); hue(); kick();
+  };
+  clearTimeout(swapT); if (first) return paint();
+  $('#focus').classList.add('swap'); swapT = setTimeout(paint, 130);
+}
+$('#focusSkills').onclick = e => { const b = e.target.closest('button'); if (b) openPanel({ type: 'skill', id: b.dataset.skill }); };
+const barStep = d => STEP * .76 / d.s.length;
+const barAng = (d, j, a) => a + (j - (d.s.length - 1) / 2) * barStep(d);
+function arcText(x, txt, r, a, size, weight, color) {
+  x.font = font(weight, size); x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const gap = size * .11, ws = [...txt].map(c => x.measureText(c).width + gap); let p = a - (ws.reduce((q, w) => q + w, 0)) / r / 2;
+  [...txt].forEach((c, i) => { p += ws[i] / r / 2; x.save(); x.translate(G.cx + r * Math.cos(p), cyNow + r * Math.sin(p)); x.rotate(p + Math.PI / 2); x.fillText(c, 0, 0); x.restore(); p += ws[i] / r / 2; });
+}
+let cyNow = 0;
+function drawWheel(t) {
+  const { cx, R, node, hub } = G, x = W, act = mod(pos), A = discs[act], ink = a => `rgba(226,229,255,${a})`;
+  const cy = cyNow = G.cy + lift * 96, pt = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh);
+  const ring = (r, a, w) => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.strokeStyle = ink(a); x.lineWidth = w; x.stroke(); };
+  const g = x.createRadialGradient(cx, cy, node * .2, cx, cy, R * 1.12);
+  g.addColorStop(0, `rgba(${A.rgb2},.34)`); g.addColorStop(.45, `rgba(${A.rgb2},.1)`); g.addColorStop(1, `rgba(${A.rgb2},0)`);
+  x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 1.12, 0, TAU); x.fill();
+  ring(hub, .06, .8); ring(node, .14, 1); ring(R * .68 - 8, .09, .8); ring(R * .91 + 8, .13, 1); ring(R, .22, 1.2); ring(R + 24, .08, .8);
+  const ang = i => -Math.PI / 2 + (i - pos) * STEP;
+  C.links.forEach(([a, b], k) => {
+    const P = pt(node, ang(a)), Q = pt(node, ang(b)), M = [cx + ((P[0] + Q[0]) / 2 - cx) * .32, cy + ((P[1] + Q[1]) / 2 - cy) * .32], on = a === act || b === act;
+    x.beginPath(); x.moveTo(...P); x.quadraticCurveTo(...M, ...Q); x.strokeStyle = on ? `rgba(${A.rgb},.36)` : ink(.1); x.lineWidth = on ? 1.3 : .72; x.stroke();
+    const u = ((calm.matches ? 0 : t * .00033) + k * .377) % 1, v = 1 - u;
+    x.beginPath(); x.arc(v * v * P[0] + 2 * u * v * M[0] + u * u * Q[0], v * v * P[1] + 2 * u * v * M[1] + u * u * Q[1], on ? 2.2 : 1.4, 0, TAU);
+    x.fillStyle = `rgba(${discs[a].rgb},${on ? .8 : .28})`; x.fill();
+  });
+  const tick = R * .23 / 36;
+  discs.forEach((d, i) => {
+    const a = ang(i), on = i === act, near = A.near.includes(i);
+    if (cy + (R + 24) * Math.sin(a) > vh + 260) return; // well below the fold
+    x.beginPath(); x.moveTo(...pt(R * .68 - 8, a - STEP / 2)); x.lineTo(...pt(R + 6, a - STEP / 2)); x.strokeStyle = ink(.09); x.lineWidth = .8; x.stroke();
+    if (on) { x.beginPath(); x.arc(cx, cy, R, a - STEP / 2, a + STEP / 2); x.strokeStyle = d.c; x.lineWidth = 3; x.stroke(); }
+    const half = STEP * .042;
+    d.s.forEach((s, j) => {
+      const b = barAng(d, j, a), h1 = hot?.type === 'skill' && hot.id === s.id, span = R * .68 - node;
+      x.beginPath(); x.moveTo(...pt(node + 11, a)); x.bezierCurveTo(...pt(node + span * .45, a), ...pt(node + span * .65, b), ...pt(R * .68 - 4, b));
+      x.strokeStyle = on || h1 ? `rgba(${d.rgb},${h1 ? .9 : .55})` : ink(near ? .22 : .11); x.lineWidth = h1 ? 1.6 : on ? 1.2 : .7; x.stroke();
+      x.beginPath();
+      for (let k = 0; k < s.ticks; k++) { const r = R * .68 + k * tick; x.moveTo(...pt(r, b - half)); x.arc(cx, cy, r, b - half, b + half); }
+      const al = h1 ? 1 : on ? 1 : near ? .75 : .42, bg = x.createRadialGradient(cx, cy, R * .68, cx, cy, R * .91); bg.addColorStop(0, `rgba(${d.rgb2},${al})`); bg.addColorStop(.55, `rgba(${d.rgb},${al})`); bg.addColorStop(1, `rgba(255,255,255,${al * .92})`); x.strokeStyle = bg; x.lineWidth = Math.min(tick * .8, h1 ? 2.8 : on ? 2.1 : 1.5); x.stroke();
+    });
+    const n = pt(node, a), hn = hot?.type === 'disc' && hot.id === i;
+    if (on || hn) { const q = on ? 62 : 40; x.drawImage(halo(d), n[0] - q, n[1] - q, q * 2, q * 2); }
+    x.beginPath(); x.arc(...n, on ? 13 : near ? 10 : 8.5, 0, TAU); x.fillStyle = d.c; x.fill();
+    x.font = font(500, 10.5); if (on || x.measureText(d.n.toUpperCase()).width < STEP * R * (vw <= 760 ? .7 : 1)) arcText(x, d.n.toUpperCase(), R - 15, a, on ? 12 : 10.5, on ? 600 : 500, on ? '#fff' : ink(near ? .8 : .5));
+  });
+  const ty = cy - R - 24; x.beginPath(); x.moveTo(cx, ty + 6); x.lineTo(cx - 4.2, ty); x.lineTo(cx + 4.2, ty); x.closePath(); x.fillStyle = A.c; x.fill();
+  const fr = Math.min(430, vw * .34);
+  for (const fx of [24, vw - 24]) { const f = x.createRadialGradient(fx, vh - 18, fr * .24, fx, vh - 18, fr); f.addColorStop(0, 'rgba(5,5,7,.94)'); f.addColorStop(.6, 'rgba(5,5,7,.6)'); f.addColorStop(1, 'rgba(5,5,7,0)'); x.fillStyle = f; x.fillRect(fx - fr, vh - 18 - fr, fr * 2, fr + 18); }
+}
+function hitWheel(px, py) {
+  const dx = px - G.cx, dy = py - cyNow, r = Math.hypot(dx, dy), f = (Math.atan2(dy, dx) + Math.PI / 2) / STEP + pos, i = mod(f), a = Math.atan2(dy, dx), d = discs[i];
+  const c = -Math.PI / 2 + (Math.round(f) - pos) * STEP, off = Math.atan2(Math.sin(a - c), Math.cos(a - c));
+  if (Math.hypot(px - G.cx - G.node * Math.cos(c), py - cyNow - G.node * Math.sin(c)) < 18) return { type: 'disc', id: i };
+  if (r > R0(-4) && r < G.R * .91 + 6) { const j = Math.round(off / barStep(d) + (d.s.length - 1) / 2); if (d.s[j]) return { type: 'skill', id: d.s[j].id }; }
+  if (r >= G.R * .91 + 6 && r < G.R + 24) return { type: 'label', id: i };
+  return null;
+}
+const R0 = o => G.R * .68 + o;
+
+/* ---------- tools orbit ---------- */
+const imgs = C.tools.map(t => { const i = new Image(); i.onload = () => view === 'tools' && kick(); i.src = `assets/icons/${t.i}.svg`; return i; });
+let spin = 0, spinV = 0, hotTool = null, dots = [];
+const RINGS = [[.405, .09, 2], [.655, .0723, 0], [.88, .06, 0]];
+const ocy = () => vh / 2 - (vw <= 900 ? -6 : 12);
+function drawOrbit() {
+  const x = O, s = Math.min((vh - 190) / 2, vw / 2 - 12), cx = vw / 2, cy = ocy();
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); dots = [];
+  const ring = (r, a, w) => { x.beginPath(); x.arc(cx, cy, r * s, 0, TAU); x.strokeStyle = `rgba(226,229,255,${a})`; x.lineWidth = w; x.stroke(); };
+  ring(.255, .13, .85); ring(.405, .08, .75); ring(.655, .08, .75); ring(.88, .08, .75); ring(.955, .12, .75);
+  x.beginPath(); for (let i = 0; i < 72; i++) { const a = i * TAU / 72 + spin; const e = i % 6 ? .967 : .975; x.moveTo(cx + .955 * s * Math.cos(a), cy + .955 * s * Math.sin(a)); x.lineTo(cx + e * s * Math.cos(a), cy + e * s * Math.sin(a)); } x.stroke();
+  RINGS.forEach(([r, z, slots], k) => {
+    const list = C.rings[k], n = list.length + slots;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + i * TAU / n + spin, px = cx + r * s * Math.cos(a), py = cy + r * s * Math.sin(a), ti = list[i], on = hotTool === (ti ?? 'slot' + i), d = z * s * (on ? 1.28 : 1);
+      dots.push({ x: px, y: py, r: Math.max(d / 2, 9), id: ti ?? 'slot' + i, tool: C.tools[ti] });
+      if (ti === undefined) {
+        x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.setLineDash([3, 2.4]); x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 1; x.stroke(); x.setLineDash([]);
+        x.beginPath(); x.moveTo(px - 3.4, py); x.lineTo(px + 3.4, py); x.moveTo(px, py - 3.4); x.lineTo(px, py + 3.4); x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.stroke();
+      } else if (imgs[ti].complete && imgs[ti].naturalWidth) { x.save(); x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.clip(); x.drawImage(imgs[ti], px - d / 2, py - d / 2, d, d); x.restore(); x.beginPath(); x.arc(px, py, d / 2, 0, TAU); x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 1; x.stroke(); }
+    }
+  });
+  const t = typeof hotTool === 'number' ? C.tools[hotTool] : null, w = s * .45;
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = font(t ? 600 : 300, s * (t ? .047 : .0625)); x.fillText(t ? t.n : 'AI Stack', cx, cy - .025 * s, w);
+  x.fillStyle = '#a9abb8'; x.font = font(500, Math.max(6.4, s * .0275)); x.fillText(t ? t.k : `${C.tools.length} tools, scroll to spin`, cx, cy + .0325 * s, w);
+}
+const hitTool = (px, py) => dots.find(d => Math.hypot(px - d.x, py - d.y) < d.r + 3) || null;
+
+/* ---------- loop ---------- */
+const DX = $('#dust').getContext('2d'), DUST = (() => {
+  const n = innerWidth < 760 ? 1500 : 3400, p = [];
+  for (let i = 0; i < n; i++) { // a shell, denser towards the poles
+    let y = 1 - 2 * Math.random(); if (Math.random() < .55) y = Math.sign(y) * (1 - Math.pow(Math.random(), 2.2) * .5); const a = Math.random() * TAU, r = Math.sqrt(1 - y * y), k = 1 + (Math.random() - .5) * .07 + (Math.random() < .06 ? Math.random() * .3 : 0);
+    p.push([r * Math.cos(a) * k, y * k, r * Math.sin(a) * k, .8 + Math.random() * 1.3]);
+  } return p;
+})(), orb = { x: innerWidth / 2, y: innerHeight / 2, r: 40, a: 0 };
+function drawDust(now, dt) {
+  let to;
+  if (view === 'tools') { const s = Math.min((vh - 190) / 2, vw / 2 - 12); to = { x: vw / 2, y: ocy(), r: s * 1.16, a: .5 }; }
+  else if (view === 'contribute') to = { x: vw / 2, y: vh / 2 - 18, r: Math.min(vh * .42, vw * .62), a: .9 };
+  else if (mode === 'wheel') to = { x: G.cx, y: cyNow, r: G.R + 74, a: .42 };
+  else to = { x: cam.x, y: cam.y, r: g.rad * cam.k, a: gFocus === null ? 1 : .5 };
+  const q = calm.matches ? 1 : 1 - Math.pow(view === 'skills' && mode === 'graph' && (gDrag || camTo) ? .97 : .994, dt); for (const k in orb) orb[k] += (to[k] - orb[k]) * q;
+  const x = DX, t = calm.matches ? 0 : now * .00007, ct = Math.cos(t), st = Math.sin(t), tl = .38, cl = Math.cos(tl), sl = Math.sin(tl);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.fillStyle = '#e9ebff';
+  const bins = [[], [], [], []];
+  for (const p of DUST) { const X = p[0] * ct + p[2] * st, Z = -p[0] * st + p[2] * ct, Y = p[1] * cl - Z * sl, z = p[1] * sl + Z * cl, px = orb.x + X * orb.r, py = orb.y + Y * orb.r; if (px < 0 || py < 0 || px > vw || py > vh) continue; bins[z < -.4 ? 0 : z < .1 ? 1 : z < .6 ? 2 : 3].push(px, py, p[3]); }
+  bins.forEach((b, i) => { x.globalAlpha = orb.a * [.3, .5, .75, 1][i]; for (let k = 0; k < b.length; k += 3) x.fillRect(b[k], b[k + 1], b[k + 2], b[k + 2]); }); x.globalAlpha = 1;
+}
+function frame(now) {
+  raf = 0; const dt = Math.min(50, now - last), was = dirty; last = now; dirty = false;
+  if (!panel && g) drawDust(now, dt);
+  if (was) step(now, dt);
+  if (!raf && !panel && !calm.matches) raf = requestAnimationFrame(frame);
+}
+function step(now, dt) {
+  const covered = !!panel;
+  if (view === 'tools') { if (Math.abs(spinV) > .00002) { spin += spinV * dt; spinV *= Math.pow(.994, dt); } drawOrbit(); if (Math.abs(spinV) > .00002) kick(); return; }
+  if (covered || view === 'contribute') return;
+  if (mode === 'graph') return frameGraph(dt);
+  const k = calm.matches ? 1 : 1 - Math.pow(.992, dt);
+  if (!drag) pos += (target - pos) * k; if (Math.abs(target - pos) < .0005 && !drag) pos = target;
+  lift += (0 - lift) * k; if (lift < .002) lift = 0;
+  setFocus(mod(pos)); drawWheel(now);
+  if (!calm.matches || pos !== target || lift || drag) kick();
+}
+
+/* ---------- input ---------- */
+const tip = $('#tip');
+function showTip(x, y, a, b) { tip.innerHTML = h(a) + (b ? `<small>${h(b)}</small>` : ''); const w = tip.offsetWidth / 2 + 8; tip.style.left = Math.max(w, Math.min(vw - w, x)) + 'px'; tip.style.top = y + 'px'; tip.classList.add('on'); }
+function hideTip() { tip.classList.remove('on'); hot = null; hotTool = null; gHot = null; }
+let drag = null, wheelLock = 0, wheelSum = 0;
+wheel.addEventListener('wheel', e => {
+  e.preventDefault(); const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX, now = performance.now();
+  if (now < wheelLock) return; if (now - wheelLock > 400) wheelSum = 0; wheelSum += d;
+  if (Math.abs(wheelSum) >= 40) { target = Math.round(target) + Math.sign(wheelSum); wheelSum = 0; wheelLock = now + 190; hideTip(); kick(); }
+}, { passive: false });
+orbit.addEventListener('wheel', e => { e.preventDefault(); spinV = Math.max(-.004, Math.min(.004, spinV + (e.deltaY || e.deltaX) * .0000045)); hideTip(); kick(); }, { passive: false });
+for (const c of [wheel, orbit]) {
+  const isW = c === wheel, ang = e => Math.atan2(e.clientY - (isW ? cyNow : ocy()), e.clientX - vw / 2);
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); drag = { a: ang(e), x: e.clientX, y: e.clientY, moved: false, v: 0, t: performance.now() }; });
+  c.addEventListener('pointermove', e => {
+    if (drag) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      if (!drag.moved) { drag.moved = true; c.classList.add('drag'); hideTip(); }
+      const a = ang(e); let d = a - drag.a; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; const now = performance.now(), dt = Math.max(1, now - drag.t);
+      if (isW) { pos -= d / STEP; target = pos; } else spin += d; drag.v = .6 * drag.v + .4 * d / dt; drag.a = a; drag.t = now; kick(); return;
+    }
+    if (e.pointerType === 'touch') return;
+    if (isW) {
+      const q = hitWheel(e.clientX, e.clientY); hot = q; c.classList.toggle('point', !!q);
+      if (q?.type === 'skill') { const s = skillMap[q.id]; showTip(e.clientX, e.clientY - 14, s.n, num(s.c) + ' materials'); } else if (q?.type === 'disc') showTip(e.clientX, e.clientY - 24, discs[q.id].n, `${discs[q.id].s.length} skills · ${num(discs[q.id].total)} materials`); else tip.classList.remove('on');
+    } else {
+      const q = hitTool(e.clientX, e.clientY); hotTool = q ? q.id : null; c.classList.toggle('point', !!q);
+      q ? showTip(q.x, q.y - q.r - 8, q.tool ? q.tool.n : 'Feature your tool') : tip.classList.remove('on');
+    }
+    kick();
+  });
+  const end = e => {
+    if (!drag) return; const d = drag; drag = null; c.classList.remove('drag');
+    if (d.moved) { const v = performance.now() - d.t > 80 ? 0 : d.v; if (isW) target = Math.round(pos - Math.max(-2.5, Math.min(2.5, v * 140 / STEP))); else spinV = Math.max(-.004, Math.min(.004, v)); kick(); return; }
+    if (e.type === 'pointercancel') return;
+    if (isW) { const q = hitWheel(e.clientX, e.clientY); if (q) q.type === 'label' ? spinTo(q.id) : openPanel(q); }
+    else { const q = hitTool(e.clientX, e.clientY); if (q) q.tool ? window.open(q.tool.u, '_blank', 'noopener') : openModal('#planModal'); }
+  };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('pointerleave', () => { if (!drag) { hideTip(); kick(); } });
+}
+
+/* ---------- graph ---------- */
+const GX = graph.getContext('2d'); let g = null, gFocus = null, gHot = null, gDrag = null, cam = { x: 0, y: 0, k: 1 }, camTo = null, showMat = true;
+function buildGraph() {
+  const F = window.d3, nodes = [], links = [], disc = [], skill = {}, rad = 300;
+  const add = n => { n.near = new Set(); nodes.push(n); return n; };
+  const link = (a, b, t) => { links.push({ source: a, target: b, t }); a.near.add(b); b.near.add(a); };
+  discs.forEach((d, i) => { const a = i / N * TAU - Math.PI / 2; disc.push(add({ t: 'disc', d, r: 9 + Math.sqrt(d.total) / 13, n: d.n, x: rad * 1.4 * Math.cos(a), y: rad * Math.sin(a) })); });
+  discs.forEach((d, i) => d.s.forEach((s, j) => { const p = disc[i], a = j / d.s.length * TAU; link(p, skill[s.id] = add({ t: 'skill', d, s, r: 3.4 + s.ticks / 11, n: s.n, x: p.x + 55 * Math.cos(a), y: p.y + 55 * Math.sin(a) }), 'ds'); }));
+  C.links.forEach(([a, b]) => link(disc[a], disc[b], 'dd'));
+  window.GRAPH.forEach(([n, u, ids], i) => { const p = skill[ids[0]], a = i * 2.4, m = add({ t: 'mat', d: p.d, u, n, r: ids.length > 1 ? 2.5 : 1.9, x: p.x + 20 * Math.cos(a), y: p.y + 20 * Math.sin(a) }); ids.forEach((id, k) => link(skill[id], m, k ? 'x' : 'm')); });
+  const sim = F.forceSimulation(nodes).stop()
+    .force('link', F.forceLink(links).distance(l => ({ dd: 210, ds: 52, m: 19, x: 90 })[l.t]).strength(l => ({ dd: .025, ds: .75, m: .8, x: .015 })[l.t]))
+    .force('charge', F.forceManyBody().strength(n => ({ disc: -620, skill: -120, mat: -13 })[n.t]).distanceMax(620))
+    .force('hit', F.forceCollide(n => n.r + (n.t === 'disc' ? 8 : 1.6)))
+    .force('x', F.forceX().strength(.055)).force('y', F.forceY().strength(.055)).alphaDecay(.022);
+  sim.tick(calm.matches ? 300 : 110);
+  g = { nodes, links, disc, skill, sim, live: !calm.matches, touched: false, rad: 500 };
+}
+function paintCard() {
+  const c = $('#gcard');
+  if (gFocus === null) {
+    const all = Object.keys(skillMap), n = all.filter(i => store.learned.has(i)).length, bars = 38, lit = Math.ceil(n / all.length * bars);
+    c.innerHTML = `<h1>Every AI skill, mapped as one brain</h1><div class="big">${dotnum(C.total)}</div><div class="cap">free resources across ${all.length} skills</div><div class="meter" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${Math.round(34 + 66 * Math.abs(Math.sin(i * .52) * Math.cos(i * .19)))}%"></i>`).join('')}</div><div class="hint">${n ? `${n} of ${all.length} skills learned.` : 'Pick a cluster to step inside it. Skills you learn light up here.'}</div>`;
+  } else {
+    const d = discs[gFocus];
+    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>${h(d.n)}</h1><div class="big">${dotnum(d.total)}</div><div class="cap">free materials</div><div class="slist">${d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('')}</div><button class="cta" data-topic>Open topic</button>`;
+  }
+}
+$('#gcard').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('close' in b.dataset) focusGraph(null); else openPanel(b.dataset.skill ? { type: 'skill', id: b.dataset.skill } : { type: 'disc', id: gFocus }); };
+function fit(anim = true) {
+  if (!g) return; const set = gFocus === null ? g.nodes : g.nodes.filter(n => n.d.i === gFocus); let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const n of set) { a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x); d = Math.max(d, n.y); }
+  const phone = vw <= 760, box = $('#gcard').getBoundingClientRect(), left = phone ? 0 : 356, right = vw, top = phone ? Math.max(200, box.bottom) + (gFocus === null ? 26 : 12) : gFocus === null ? 62 : 70, bot = vh - (phone ? 104 : 108);
+  const pad = gFocus !== null ? 85 : phone ? 24 : 56, k = Math.min((right - left - pad * 2) / (c - a), (bot - top) / (d - b), gFocus === null ? 1.5 : 2.4);
+  const to = { k, x: (left + right) / 2 - (a + c) / 2 * k, y: (top + bot) / 2 - (b + d) / 2 * k };
+  if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
+}
+function focusGraph(i) {
+  gFocus = i; hideTip(); gHot = null; g.touched = i !== null;
+  if (i === null) { delete body.dataset.focus; paintCard(); fit(); } else { body.dataset.focus = ''; target = pos = i; shown = i; paintCard(); fit(); }
+  hue(); kick();
+}
+function setMode(m) {
+  mode = m; body.dataset.mode = m; try { localStorage.setItem('ast-mode', m); } catch {}
+  hideTip(); clearTimeout(swapT);
+  if (!g) buildGraph();
+  if (m === 'graph') { gFocus = null; g.touched = false; delete body.dataset.focus; paintCard(); fit(false); }
+  else { gFocus = null; delete body.dataset.focus; lift = 1; shown = -1; setFocus(mod(pos)); }
+  paintTabs(); kick();
+}
+function zoomBy(f, x = vw / 2, y = vh / 2, anim = true) {
+  const c = camTo || cam, k = Math.max(.15, Math.min(6, c.k * f)), q = k / c.k, to = { k, x: x - (x - c.x) * q, y: y - (y - c.y) * q };
+  g.touched = true; if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
+}
+function frameGraph(dt) {
+  if (g.live) { g.sim.tick(); g.rad = Math.max(...g.nodes.map(n => Math.hypot(n.x, n.y))) * 1.07; if (g.sim.alpha() < .012 && !gDrag?.node) g.live = false; if (!g.touched && !camTo) fit(false); }
+  if (camTo) { const k = 1 - Math.pow(.991, dt); for (const p in cam) cam[p] += (camTo[p] - cam[p]) * k; if (Math.abs(camTo.k - cam.k) < .002 && Math.abs(camTo.x - cam.x) + Math.abs(camTo.y - cam.y) < .6) { cam = camTo; camTo = null; } }
+  drawGraph(); if (g.live || camTo) kick();
+}
+const halos = {};
+function halo(d) {
+  if (halos[d.i]) return halos[d.i]; const c = halos[d.i] = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'), f = q.createRadialGradient(64, 64, 6, 64, 64, 64);
+  f.addColorStop(0, `rgba(${d.rgb},.85)`); f.addColorStop(.35, `rgba(${d.rgb2},.34)`); f.addColorStop(1, `rgba(${d.rgb2},0)`); q.fillStyle = f; q.fillRect(0, 0, 128, 128); return c;
+}
+function drawGraph() {
+  const x = GX, k = cam.k, z = Math.max(.62, Math.min(1.7, Math.sqrt(k))), X = n => n.x * k + cam.x, Y = n => n.y * k + cam.y;
+  const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.lineCap = 'round';
+  for (const l of g.links) {
+    const a = l.source, b = l.target; if (!showMat && (l.t === 'm' || l.t === 'x')) continue;
+    const on = gHot ? a === gHot || b === gHot : gFocus === null || (a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on;
+    x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b));
+    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (l.t === 'ds' ? .6 : .34) : .07})`;
+    x.lineWidth = strong ? 1.5 : l.t === 'ds' ? 1.1 : .75; x.stroke();
+  }
+  for (const n of g.nodes) {
+    if (n.t === 'mat' && !showMat) continue; const px = X(n), py = Y(n), r = n.r * z; if (px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
+    const on = lit(n), read = n.t === 'mat' && store.read.has(n.u), done = n.t === 'skill' && store.learned.has(n.s.id);
+    if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(n.d), px - q, py - q, q * 2, q * 2); }
+    x.globalAlpha = on ? (n.t === 'mat' && !read ? .72 : 1) : .13;
+    if (n.t === 'disc') { const f = x.createRadialGradient(px - r * .3, py - r * .45, r * .1, px, py, r); f.addColorStop(0, '#fff'); f.addColorStop(.4, n.d.c); f.addColorStop(1, n.d.c2); x.fillStyle = f; } else x.fillStyle = read ? '#fff' : n.d.c;
+    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+    if (done) { x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.beginPath(); x.arc(px, py, r + 2.6, 0, TAU); x.stroke(); }
+  }
+  x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round'; const used = [];
+  const label = (n, size, w, a) => {
+    const px = X(n); let py = Y(n) + n.r * z + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
+    const t = n.t === 'mat' && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = x.measureText(t).width / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
+    if (clash()) { py = Y(n) - n.r * z - size - 6; if (clash()) return; } used.push(box);
+    x.globalAlpha = a; x.strokeStyle = 'rgba(5,5,7,.8)'; x.lineWidth = 3.5; x.strokeText(t, px, py); x.fillStyle = '#f4f4f8'; x.fillText(t, px, py);
+  };
+  if (gHot && gHot.t !== 'mat') label(gHot, 13, 600, 1);
+  const small = vw < 700; for (const n of g.disc) if (n !== gHot) label(n, small ? 10.5 : 12.5, 600, lit(n) ? 1 : .22);
+  const sa = Math.max(0, Math.min(1, (k - .85) / .4)); for (const id in g.skill) { const n = g.skill[id], on = lit(n), f = on && (gFocus !== null || gHot); if (n !== gHot && (f || (sa && on))) label(n, 11, 500, f ? .95 : sa * .85); }
+  if (showMat && k > 3) for (const n of g.nodes) if (n.t === 'mat' && lit(n)) label(n, 10, 400, .75);
+  x.globalAlpha = 1;
+}
+function hitGraph(px, py, slack = 5) {
+  let best = null, bd = 1e9; const z = Math.max(.62, Math.min(1.7, Math.sqrt(cam.k)));
+  for (const n of g.nodes) { if (n.t === 'mat' && !showMat) continue; const d = Math.hypot(n.x * cam.k + cam.x - px, n.y * cam.k + cam.y - py) - n.r * z; if (d < slack && d < bd) { bd = d; best = n; } }
+  return best;
+}
+const fingers = new Map(); let pinch = 0;
+graph.addEventListener('wheel', e => { e.preventDefault(); hideTip(); zoomBy(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * .0022), e.clientX, e.clientY, false); }, { passive: false });
+graph.addEventListener('pointerdown', e => {
+  graph.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { if (gDrag?.node) { gDrag.node.fx = gDrag.node.fy = null; } gDrag = null; const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
+  gDrag = { node: hitGraph(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 5), x: e.clientX, y: e.clientY, moved: false };
+});
+graph.addEventListener('pointermove', e => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomBy(d / (pinch || d), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, false); pinch = d; return; }
+  if (gDrag) {
+    const dx = e.clientX - gDrag.x, dy = e.clientY - gDrag.y; if (!gDrag.moved && Math.hypot(dx, dy) < 5) return;
+    gDrag.moved = true; g.touched = true; hideTip(); graph.classList.add('drag');
+    if (gDrag.node) { const n = gDrag.node; n.fx = (e.clientX - cam.x) / cam.k; n.fy = (e.clientY - cam.y) / cam.k; g.sim.alpha(Math.max(g.sim.alpha(), .22)); g.live = true; camTo = null; }
+    else { camTo = null; cam.x += dx; cam.y += dy; gDrag.x = e.clientX; gDrag.y = e.clientY; }
+    return kick();
+  }
+  if (e.pointerType === 'touch') return;
+  const n = hitGraph(e.clientX, e.clientY); graph.classList.toggle('point', !!n);
+  if (n) { const y = n.y * cam.k + cam.y - n.r * 1.7 - 12; showTip(n.x * cam.k + cam.x, y, n.n, n.t === 'disc' ? `${n.d.s.length} skills · ${num(n.d.total)} materials` : n.t === 'skill' ? `${n.d.n} · ${num(n.s.c)} materials` : [source(n.u).n, n.near.size > 1 && `links ${n.near.size} skills`].filter(Boolean).join(' · ')); } else tip.classList.remove('on');
+  if (n !== gHot) { gHot = n; kick(); }
+});
+const gEnd = e => {
+  fingers.delete(e.pointerId); const d = gDrag; gDrag = null; graph.classList.remove('drag'); if (!d) return;
+  if (d.moved) { if (d.node) d.node.fx = d.node.fy = null; return kick(); }
+  if (e.type === 'pointercancel') return; const n = d.node;
+  if (!n) { if (gFocus !== null) focusGraph(null); return; }
+  if (n.t === 'mat') window.open(n.u, '_blank', 'noopener'); else if (n.t === 'skill') openPanel({ type: 'skill', id: n.s.id }); else gFocus === n.d.i ? openPanel({ type: 'disc', id: n.d.i }) : focusGraph(n.d.i);
+};
+graph.addEventListener('pointerup', gEnd); graph.addEventListener('pointercancel', gEnd); graph.addEventListener('pointerleave', () => { if (!gDrag) { hideTip(); kick(); } });
+$('#gIn').onclick = () => zoomBy(1.5); $('#gOut').onclick = () => zoomBy(1 / 1.5); $('#gFit').onclick = () => { if (gFocus !== null) focusGraph(null); else { g.touched = false; fit(); } };
+$('#gMat').onclick = e => { showMat = !showMat; e.currentTarget.setAttribute('aria-pressed', showMat); gHot = null; kick(); };
+
+/* ---------- find ---------- */
+const q = $('#q'); let hits = [], sel = 0, opener = null, findT;
+q.placeholder = `Search ${num(C.total)} materials, skills, disciplines, or tools...`;
+$('#chips').innerHTML = ['vibecoding', 'comfyui', 'filmmaking', 'ollama', 'mcp'].map(c => `<button>${c}</button>`).join('');
+$('#chips').onclick = e => { if (e.target.tagName === 'BUTTON') { q.value = e.target.textContent; q.focus(); search(); } };
+function openModal(id) { opener = document.activeElement; hideTip(); $(id).classList.add('on'); if (id === '#findModal') { q.select(); q.focus(); search(); } else $(id).querySelector('a')?.focus(); }
+function closeModals() { let any = false; document.querySelectorAll('.backdrop.on').forEach(m => { m.classList.remove('on'); any = true; }); if (any) opener?.focus?.(); return any; }
+document.querySelectorAll('.backdrop').forEach(b => b.addEventListener('click', e => { if (e.target === b || e.target.closest('[data-close]')) closeModals(); }));
+let allData = null;
+function loadAll() { return allData ||= Promise.allSettled(Object.keys(skillMap).map(loadSkill)).then(() => { $('#findNote').textContent = 'Jump directly to any discipline, skill, or tool'; }); }
+function search() {
+  const s = q.value.trim().toLowerCase(), words = s.split(/\s+/).filter(Boolean), m = t => { t = t.toLowerCase(); return words.every(w => t.includes(w)); };
+  hits = [];
+  discs.forEach(d => { if (!s || m(d.n + ' ' + d.id)) hits.push({ n: d.n, sub: `Discipline · ${d.s.length} skills`, go: () => openPanel({ type: 'disc', id: d.i }) }); });
+  if (s) {
+    discs.forEach(d => d.s.forEach(k => { if (m(k.n + ' ' + d.n + ' ' + k.d)) hits.push({ n: k.n, sub: `${d.n} · ${num(k.c)} materials`, go: () => openPanel({ type: 'skill', id: k.id }) }); }));
+    C.tools.forEach(t => { if (m(t.n + ' ' + t.k + ' ' + t.d)) hits.push({ n: t.n, sub: `Tool · ${t.p}`, url: t.u }); });
+    if (s.length > 1) {
+      let n = 0; const seen = new Set();
+      outer: for (const id in skillMap) for (const r of rows[id] || []) if (!seen.has(r[2]) && m(r[0] + ' ' + r[4])) { seen.add(r[2]); hits.push({ n: r[0], sub: `${r[1]} · ${skillMap[id].disc.n}`, url: r[2] }); if (++n >= 60) break outer; }
+      if (Object.keys(rows).length < Object.keys(skillMap).length) { $('#findNote').textContent = 'Loading all materials…'; loadAll().then(() => { if (q.value.trim().toLowerCase() === s) search(); }); }
+    }
+  }
+  sel = 0; $('#results').innerHTML = hits.map((x, i) => x.url ? `<a class="hit" data-i="${i}" href="${h(x.url)}" target="_blank" rel="noopener"><span>${h(x.n)}</span><span>${h(x.sub)}</span></a>` : `<button class="hit" data-i="${i}"><span>${h(x.n)}</span><span>${h(x.sub)}</span></button>`).join('') || '<div class="empty">No matches. Try a shorter word.</div>'; mark();
+}
+const mark = () => document.querySelectorAll('.hit').forEach((e, i) => { e.classList.toggle('sel', i === sel); if (i === sel && sel) e.scrollIntoView({ block: 'nearest' }); });
+q.oninput = () => { clearTimeout(findT); findT = setTimeout(search, 90); };
+q.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, Math.min(hits.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); mark(); } else if (e.key === 'Enter') { clearTimeout(findT); if (!hits.length) return; document.querySelectorAll('.hit')[sel]?.click(); } };
+$('#results').onclick = e => { const b = e.target.closest('.hit'); const x = b && hits[b.dataset.i]; if (x?.go) { opener = null; closeModals(); x.go(); } };
+
+/* ---------- chrome ---------- */
+document.title = S.title;
+$('#contribText').textContent = `All ${num(C.total)} links are maintained openly on GitHub. Read the short guide or open an issue to suggest a link or report a broken URL.`;
+$('#repoLink').href = S.repo; $('#guideLink').href = S.contributing;
+$('#cats').innerHTML = `<button data-cat="">All ${C.tools.length}</button>` + CATS.map(([s, c]) => `<button data-cat="${h(c)}">${s}</button>`).join('') + '<i></i><button class="feat" data-feat>Feature a tool</button>';
+$('#cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('feat' in b.dataset) openModal('#planModal'); else b.dataset.cat ? openPanel({ type: 'cat', id: b.dataset.cat }) : closePanel(); };
+$('#plans').innerHTML = S.plans.map(p => `<div class="plan glow" style="--c:${h(p.color)};--c2:${shift(p.color)}"><h3>${h(p.name)}</h3><p>${h(p.sub)}</p><strong>${h(p.price)}<small>per month</small></strong><a class="cta" href="mailto:${h(S.contactEmail)}?subject=${encodeURIComponent(p.name)}">Email to book</a><ul>${p.points.map(x => `<li>${ico('check')}${h(x)}</li>`).join('')}</ul></div>`).join('');
+document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const n = b.dataset.nav; if (n === 'graph' || n === 'wheel') { setView('skills'); if (mode !== n) setMode(n); else if (n === 'graph' && gFocus !== null) focusGraph(null); } else setView(n); });
+$('#brand').textContent = S.title; $('#brand').onclick = () => { setView('skills'); setMode('graph'); };
+$('#back').onclick = back; $('#find').onclick = () => openModal('#findModal');
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!closeModals()) panel ? back() : view === 'skills' && mode === 'graph' && gFocus !== null ? focusGraph(null) : view === 'contribute' && setView(body.dataset.last || 'skills'); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName) || document.querySelector('.backdrop.on')) return;
+  if (e.key.toLowerCase() === 'f') { e.preventDefault(); openModal('#findModal'); }
+  else if (view === 'skills' && mode === 'graph' && !panel) {
+    if (/^Arrow/.test(e.key)) focusGraph(mod((gFocus ?? -1) + (/Right|Down/.test(e.key) ? 1 : -1)));
+    else if (e.key === 'Enter' && e.target === body && gFocus !== null) openPanel({ type: 'disc', id: gFocus });
+    else if (e.key === '+' || e.key === '=') zoomBy(1.35); else if (e.key === '-') zoomBy(1 / 1.35);
+  }
+  else if (view === 'skills' && !panel && /^Arrow/.test(e.key)) { target = Math.round(target) + (/Right|Down/.test(e.key) ? 1 : -1); kick(); }
+  else if (view === 'skills' && !panel && e.key === 'Enter' && e.target === body) openPanel({ type: 'disc', id: mod(pos) });
+});
+addEventListener('resize', resize); Promise.allSettled([300, 500, 600].map(w => document.fonts.load(`${w} 12px "Host Grotesk"`))).then(() => document.fonts.ready).then(() => { measure(); kick(); });
+paintTabs(); setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
+})();
