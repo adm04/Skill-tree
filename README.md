@@ -30,10 +30,13 @@ Open `index.html` in your browser. That's it: no install, no build step.
 
 To put it online, upload the folder to Vercel, Netlify, Cloudflare Pages or GitHub Pages.
 
-## 📝 Your notes
+## 📝 Your second brain
 
 - Type `[[` in a note to link it to a topic, a skill or another note. `[[name|other text]]` works too.
-- Each note lists its backlinks. Renaming a note updates every link to it.
+- Press `N` for a new note, or search a new title in Find to create it.
+- Each note shows a small graph of its connections and lists its backlinks with the line that links to it.
+- The brain button on the graph hides everything except your notes and what they link to.
+- Renaming a note updates every link to it.
 - Notes are saved only in your browser, so clearing browser data deletes them. **Export all** downloads a `.zip` of Markdown files as a backup.
 - **Import** takes `.md` files or that `.zip`.
 

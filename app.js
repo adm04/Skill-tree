@@ -77,8 +77,8 @@ function paintTabs() {
   hue();
 }
 function hue() {
-  const d = panel?.type === 'disc' ? discs[panel.id] : panel?.type === 'skill' ? skillMap[panel.id].disc : view === 'skills' ? (mode === 'wheel' ? discs[Math.max(0, shown)] : gFocus !== null ? discs[gFocus] : null) : null;
-  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTE.c, NOTE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
+  const d = panel?.type === 'disc' ? discs[panel.id] : panel?.type === 'skill' ? skillMap[panel.id].disc : view === 'skills' ? (mode === 'wheel' ? discs[Math.max(0, shown)] : gFocus !== null ? discs[gFocus] : brain ? NOTEHUE : null) : null;
+  if (d) paintHue(d.c, d.c2); else if (view === 'tools') paintHue('#3cc3ff', '#5b3bff'); else if (view === 'notes') paintHue(NOTEHUE.c, NOTEHUE.c2); else if (view === 'contribute') paintHue('#ff7a3d', '#c22a8f'); else paintHue();
 }
 function openPanel(p) {
   keepNote();
@@ -112,7 +112,7 @@ let flt = { q: '', type: 'All', n: 40 };
 async function drawSkill(id) {
   const s = skillMap[id], d = s.disc; flt = { q: '', type: 'All', n: 40 };
   PB.innerHTML = hero(s.n, s.d, s.c, `<button class="cta" id="learnBtn" data-learnone="${id}"></button><span>Part of <b>${h(d.n)}</b></span>`)
-  + `<div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${num(s.c)} materials..." aria-label="Filter materials"><div class="pills" id="pills"></div></div><div id="list"><div class="empty">Loading…</div></div>`;
+  + `<div class="bar"><input class="search" id="flt" type="text" placeholder="Filter ${num(s.c)} materials..." aria-label="Filter materials"><div class="pills" id="pills"></div></div><div id="list" aria-busy="true">${'<div class="skel"></div>'.repeat(6)}</div>`;
   footSkill(id);
   let r; try { r = await loadSkill(id); } catch { if (panel?.id === id) $('#list').innerHTML = '<div class="empty">These materials didn’t load. Go back and open the skill again.</div>'; return; }
   if (panel?.type !== 'skill' || panel.id !== id) return;
@@ -126,7 +126,7 @@ function drawList() {
   let r = rows[panel.id];
   if (flt.type === 'Top') r = r.slice(0, 20); else if (flt.type !== 'All') r = r.filter(x => x[1] === flt.type);
   if (flt.q) r = r.filter(x => (x[0] + ' ' + x[4] + ' ' + x[2]).toLowerCase().includes(flt.q));
-  $('#list').innerHTML = r.slice(0, flt.n).map(([t, ty, u, l, a]) => {
+  $('#list').removeAttribute('aria-busy'); $('#list').innerHTML = r.slice(0, flt.n).map(([t, ty, u, l, a]) => {
     const s = source(u), on = store.read.has(u);
     return `<div class="res${on ? ' read' : ''}">${check(on, `data-read="${h(u)}"`, 'Mark as done')}<a class="rcard" href="${h(u)}" target="_blank" rel="noopener">${s.html}<div class="rbody"><div class="rhead"><div class="rtitle">${h(t)}</div><span class="badge">${h(ty)}</span></div><div class="rdesc">${h([s.n, a, LEVELS[l]].filter(Boolean).join(' · '))}</div></div></a></div>`;
   }).join('') + (r.length > flt.n ? `<button class="more" data-more>Show more (${num(r.length - flt.n)} remaining)</button>` : '') || '<div class="empty">Nothing matches that filter.</div>';
@@ -164,9 +164,11 @@ $('#panel').addEventListener('click', e => {
 
 /* ---------- notes ---------- */
 const NT = window.NOTES, NOTE = { i: 'note', n: 'Your notes', c: '#d9d2ff', c2: '#6a5cff' }; NOTE.rgb = rgbOf(NOTE.c); NOTE.rgb2 = rgbOf(NOTE.c2);
+const NOTEHUE = { c: '#8f6bff', c2: '#2f49e6' };
 const CATNAMES = new Map(discs.flatMap(d => [[NT.key(d.n), { type: 'disc', id: d.i, n: d.n, sub: 'Topic' }], ...d.s.map(s => [NT.key(s.n), { type: 'skill', id: s.id, n: s.n, sub: 'Skill' }])]));
 let notes = NT.load(), notesStale = true, editing = false, typed = false, typeT, toastT, undo = null, incoming = null;
 const names = () => new Map([...notes.map(n => [NT.key(n.title), { type: 'note', id: n.id, n: n.title, sub: 'Note' }]), ...CATNAMES]);
+const recent = () => [...notes].sort((a, b) => b.updated.localeCompare(a.updated)), plain = s => s.replace(/\[\[(?:[^\[\]|\n]+\|)?([^\[\]\n]+)\]\]/g, '$1').replace(/^[#>\s-]+|[*`]/gm, '');
 const noteOf = id => notes.find(n => n.id === id), plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
 function toast(text, onUndo) {
   undo = onUndo; $('#toast').innerHTML = `<span>${h(text)}</span>${onUndo ? '<button class="mini">Undo</button>' : ''}`; $('#toast').classList.add('on');
@@ -184,7 +186,7 @@ function keepNote() {
     else { n.title = t; notes.forEach(x => { x.body = NT.relink(x.body, was, t); }); if (ta && ta.value !== n.body) ta.value = n.body; changed = true; }
   }
   if (ti.value !== n.title) ti.value = n.title;
-  if (changed) { n.updated = new Date().toISOString(); saveNotes(); }
+  if (changed) { n.updated = new Date().toISOString(); saveNotes(); drawLocal(n); }
 }
 function addNote(title) { const n = NT.make(NT.freeTitle(title, names())); keepNote(); notes.push(n); saveNotes(); editing = true; openPanel({ type: 'note', id: n.id, graph: panel?.graph }); return n; }
 function followLink(name) { const r = names().get(NT.key(name)); if (!r) addNote(NT.cleanTitle(name)); else { editing = false; openPanel({ type: r.type, id: r.id, graph: r.type === 'note' && panel.graph }); } }
@@ -192,18 +194,30 @@ function download(blob, name) { const a = document.createElement('a'); a.href = 
 function drawNotes() {
   editing = false; const count = {}; const all = names(), out = new Map(notes.map(n => [n.id, NT.targets(n.body)]));
   for (const [id, ts] of out) for (const t of ts) { const r = all.get(t); if (r?.type === 'note' && r.id !== id) count[r.id] = (count[r.id] || 0) + 1; }
-  PB.innerHTML = hero('Your notes', 'Write what you learn. Type [[ in a note to link it to a topic, a skill or another note, and it joins the graph.', notes.length, `<button class="cta" data-do="add">${ico('note')}New note</button><button class="cta quiet" data-do="import">${ico('upload')}Import</button>${notes.length ? `<button class="cta quiet" data-do="exportAll">${ico('download')}Export all</button>` : ''}<span>Saved only in this browser. Export to keep a backup.</span>`, notes.length === 1 ? 'note' : 'notes')
-  + `<div class="grid">${[...notes].sort((a, b) => b.updated.localeCompare(a.updated)).map((n, j) => `<div class="skill glow" data-note="${h(n.id)}" style="--gx:${[12, 88, 50, 24, 76, 50][j % 6]}%"><div class="skill-top"><button>${h(n.title)}</button></div><p class="n-peek">${h(n.body.slice(0, 400).replace(/\[\[(?:[^\[\]|\n]+\|)?([^\[\]\n]+)\]\]/g, '$1').replace(/^[#>\s-]+|[*`]/gm, '')) || 'Empty note'}</p><div class="skill-sub">${plural(out.get(n.id).length, 'link')}, ${plural(count[n.id] || 0, 'backlink')}</div></div>`).join('') || '<div class="empty">No notes yet. Start one, or import Markdown files.</div>'}</div>`;
+  PB.innerHTML = hero('Your second brain', 'Write what you learn. Type [[ in a note to link it to a topic, a skill or another note, and it joins the graph.', notes.length, `<button class="cta" data-do="add">${ico('note')}New note</button><button class="cta quiet" data-do="import">${ico('upload')}Import</button>${notes.length ? `<button class="cta quiet" data-do="exportAll">${ico('download')}Export all</button>` : ''}<span>Saved only in this browser. Export to keep a backup.</span>`, notes.length === 1 ? 'note' : 'notes')
+  + `<div class="grid">${recent().map((n, j) => `<div class="skill glow" data-note="${h(n.id)}" style="--gx:${[12, 88, 50, 24, 76, 50][j % 6]}%"><div class="skill-top"><button>${h(n.title)}</button></div><p class="n-peek">${h(plain(n.body.slice(0, 400))) || 'Empty note'}</p><div class="skill-sub">${plural(out.get(n.id).length, 'link')}, ${plural(count[n.id] || 0, 'backlink')}</div></div>`).join('') || '<div class="empty">No notes yet. Start one, or import Markdown files.</div>'}</div>`;
 }
 function drawNote(id) {
   const n = noteOf(id); if (!n) return openPanel({ type: 'notes' }); typed = false;
   const all = names(), k = NT.key(n.title), from = notes.filter(x => x !== n && NT.targets(x.body).includes(k));
   PB.innerHTML = `<header class="hero glow n-head"><input id="nTitle" value="${h(n.title)}" maxlength="120" autocomplete="off" aria-label="Note title"><div class="acts"><button class="cta" data-do="toggle">${editing ? ico('check') + 'Done' : ico('edit') + 'Edit'}</button><button class="cta quiet" data-do="exportOne">${ico('download')}Export</button><button class="cta quiet" data-do="remove">${ico('trash')}Delete</button></div></header>`
-  + (editing ? `<div class="n-edit"><textarea id="nBody" placeholder="Write in Markdown. Type [[ to link." aria-label="Note text" aria-autocomplete="list" aria-controls="nPick">${'\n' + h(n.body)}</textarea><div id="nPick" class="n-pick" role="listbox" aria-label="Link to"></div></div>`
+  + `<div class="n-cols"><div>` + (editing ? `<div class="n-edit"><textarea id="nBody" placeholder="Write in Markdown. Type [[ to link." aria-label="Note text" aria-autocomplete="list" aria-controls="nPick">${'\n' + h(n.body)}</textarea><div id="nPick" class="n-pick" role="listbox" aria-label="Link to"></div></div>`
     : `<article class="n-read">${NT.render(n.body, t => all.has(NT.key(t))) || '<p class="empty">This note is empty.</p>'}</article>`)
-  + `<h3 class="p-sec">Backlinks</h3><div class="linked">${from.map(x => `<button data-note="${h(x.id)}"><i class="dot" style="--d:${NOTE.c}"></i>${h(x.title)}</button>`).join('') || '<div class="empty">No other notes link here yet.</div>'}</div>`;
+  + `<h3 class="p-sec">Backlinks</h3><div class="n-back">${from.map(x => `<button class="rcard" data-note="${h(x.id)}"><i class="dot" style="--d:${NOTE.c}"></i><div class="rbody"><div class="rtitle">${h(x.title)}</div><div class="rdesc">${h(plain(x.body.split('\n').find(l => NT.targets(l).includes(k)) || '').slice(0, 200))}</div></div></button>`).join('') || '<div class="empty">No other notes link here yet.</div>'}</div></div><aside><h3 class="p-sec">Connections</h3><div id="nLocal" class="n-local"></div></aside></div>`;
+  drawLocal(n);
   $('#nTitle').onchange = keepNote; $('#nTitle').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); keepNote(); $('#nBody')?.focus(); } };
   if (editing) wireEditor();
+}
+// the small graph beside a note: the note, what it links to, and what links to it
+function drawLocal(n) {
+  const all = names(), k = NT.key(n.title), at = new Map(), links = [], F = window.d3, w = 340, ht = 320;
+  const keys = [...new Set([...NT.targets(n.body).filter(t => all.has(t)), ...notes.filter(x => NT.targets(x.body).includes(k)).map(x => NT.key(x.title))])].filter(t => t !== k), more = keys.length - 24;
+  if (!keys.length) { $('#nLocal').innerHTML = '<div class="empty">Link this note to something with [[name]] and its connections appear here.</div>'; return; }
+  for (const t of [k, ...keys.slice(0, 24)]) { const r = all.get(t); at.set(t, { ...r, c: r.type === 'note' ? NOTE.c : r.type === 'disc' ? discs[r.id].c : skillMap[r.id].disc.c, r: t === k ? 11 : r.type === 'disc' ? 9 : 6 }); }
+  for (const [t, a] of at) if (a.type === 'note') for (const u of NT.targets(noteOf(a.id).body)) if (u !== t && at.has(u)) links.push({ source: a, target: at.get(u) });
+  const N = [...at.values()]; F.forceSimulation(N).stop().force('link', F.forceLink(links).distance(80)).force('charge', F.forceManyBody().strength(-380)).force('hit', F.forceCollide(24)).force('x', F.forceX().strength(.08)).force('y', F.forceY().strength(.1)).tick(160);
+  const box = (d, size, pad) => { const v = N.map(q => q[d]), lo = Math.min(...v), s = Math.max(...v) - lo, z = Math.min(1.3, (size - pad * 2) / (s || 1)); N.forEach(q => { q[d] = size / 2 + (q[d] - lo - s / 2) * z; }); }; box('x', w, 58); box('y', ht, 34);
+  $('#nLocal').innerHTML = `<svg viewBox="0 0 ${w} ${ht}" role="group" aria-label="Connections of ${h(n.title)}">${links.map(l => `<line x1="${l.source.x}" y1="${l.source.y}" x2="${l.target.x}" y2="${l.target.y}"/>`).join('')}${N.map(q => { const t = q.n.length > 20 ? q.n.slice(0, 18).trim() + '…' : q.n, dot = `<circle cx="${q.x}" cy="${q.y}" r="${q.r}" style="--d:${q.c}"/><text x="${q.x}" y="${q.y + q.r + 15}">${h(t)}</text>`; return q === N[0] ? `<g class="me">${dot}</g>` : `<a href="#" data-go="${h(q.n)}"><title>${h(q.n)}</title>${dot}</a>`; }).join('')}</svg>${more > 0 ? `<p>${plural(more, 'more connection')} not shown</p>` : ''}`;
 }
 function wireEditor() {
   const ta = $('#nBody'), pick = $('#nPick'); let list = [], at = 0, i = 0;
@@ -269,8 +283,8 @@ addEventListener('storage', e => { // another tab changed the notes
 /* ---------- canvas helpers ---------- */
 const wheel = $('#wheel'), orbit = $('#orbit'), graph = $('#graph'), W = wheel.getContext('2d'), O = orbit.getContext('2d');
 let vw = 0, vh = 0, dpr = 1, raf = 0, last = 0;
-let dirty = false;
-function kick() { dirty = true; if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+let dirty = false, booted = false;
+function kick() { dirty = true; if (booted && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 function resize() {
   vw = innerWidth; vh = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
   for (const c of [wheel, orbit, graph, $('#dust')]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); }
@@ -359,11 +373,12 @@ function hitWheel(px, py) {
 const R0 = o => G.R * .68 + o;
 
 /* ---------- tools orbit ---------- */
-const imgs = C.tools.map(t => { const i = new Image(); i.onload = () => view === 'tools' && kick(); i.src = `assets/icons/${t.i}.svg`; return i; });
+let imgs = null; // loaded when Tools first opens
 let spin = 0, spinV = 0, hotTool = null, dots = [];
 const RINGS = [[.405, .09, 2], [.655, .0723, 0], [.88, .06, 0]];
 const ocy = () => vh / 2 - (vw <= 900 ? -6 : 12);
 function drawOrbit() {
+  imgs ||= C.tools.map(t => { const i = new Image(); i.onload = () => view === 'tools' && kick(); i.src = `assets/icons/${t.i}.svg`; return i; });
   const x = O, s = Math.min((vh - 190) / 2, vw / 2 - 12), cx = vw / 2, cy = ocy();
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); dots = [];
   const ring = (r, a, w) => { x.beginPath(); x.arc(cx, cy, r * s, 0, TAU); x.strokeStyle = `rgba(226,229,255,${a})`; x.lineWidth = w; x.stroke(); };
@@ -408,7 +423,8 @@ function drawDust(now, dt) {
   bins.forEach((b, i) => { x.globalAlpha = orb.a * [.3, .5, .75, 1][i]; for (let k = 0; k < b.length; k += 3) x.fillRect(b[k], b[k + 1], b[k + 2], b[k + 2]); }); x.globalAlpha = 1;
 }
 function frame(now) {
-  raf = 0; const dt = Math.min(50, now - last), was = dirty; last = now; dirty = false;
+  raf = 0; if (!dirty && now - last < 30) { raf = requestAnimationFrame(frame); return; } // only the dust is moving: 30 fps is enough
+  const dt = Math.min(50, now - last), was = dirty; last = now; dirty = false;
   if (!panel && g) drawDust(now, dt);
   if (was) step(now, dt);
   if (!raf && !panel && !calm.matches) raf = requestAnimationFrame(frame);
@@ -467,7 +483,7 @@ for (const c of [wheel, orbit]) {
 }
 
 /* ---------- graph ---------- */
-const GX = graph.getContext('2d'); let g = null, gFocus = null, gHot = null, gDrag = null, cam = { x: 0, y: 0, k: 1 }, camTo = null, showMat = true;
+const GX = graph.getContext('2d'); let g = null, gFocus = null, gHot = null, gDrag = null, cam = { x: 0, y: 0, k: 1 }, camTo = null, showMat = true, brain = false;
 function buildGraph() {
   const F = window.d3, nodes = [], links = [], disc = [], skill = {}, rad = 300;
   const add = n => { n.near = new Set(); nodes.push(n); return n; };
@@ -481,8 +497,7 @@ function buildGraph() {
     .force('charge', F.forceManyBody().strength(n => ({ disc: -620, skill: -120, mat: -13, note: -90 })[n.t]).distanceMax(620))
     .force('hit', F.forceCollide(n => n.r + (n.t === 'disc' ? 8 : 1.6)))
     .force('x', F.forceX().strength(.055)).force('y', F.forceY().strength(.055)).alphaDecay(.022);
-  sim.tick(calm.matches ? 300 : 110);
-  g = { nodes, links, disc, skill, note: {}, sim, live: !calm.matches, touched: false, rad: 500 }; notesStale = true;
+  g = { nodes, links, disc, skill, note: {}, sim, live: false, touched: false, rad: 500 }; notesStale = true;
 }
 // bring note nodes in line with the saved notes, leaving everything else where it is
 function syncNotes() {
@@ -495,10 +510,16 @@ function syncNotes() {
     if (b && b !== a && !a.near.has(b)) { a.near.add(b); b.near.add(a); g.links.push({ source: a, target: b, t: 'n' }); }
   }
   notes.forEach((n, i) => { const a = g.note[n.id]; if (a.x !== undefined) return; const at = [...a.near].filter(m => m.x !== undefined), mid = k => at.reduce((v, m) => v + m[k], 0) / (at.length || 1) * .85; a.x = mid('x') + 24 * Math.cos(i * 2.4); a.y = mid('y') + 24 * Math.sin(i * 2.4); });
+  g.nodes.forEach(n => { n.mine = n.t === 'note' || [...n.near].some(m => m.t === 'note'); if (n.t === 'note') n.r = 5.5 + 1.2 * Math.sqrt(n.near.size); });
   F.nodes(g.nodes); F.force('link').links(g.links); F.alpha(Math.max(F.alpha(), .2)); if (calm.matches) F.tick(120); else g.live = true;
 }
 function paintCard() {
   const c = $('#gcard');
+  if (brain) {
+    const lines = new Set(notes.flatMap(n => NT.targets(n.body).filter(t => names().has(t)).map(t => [NT.key(n.title), t].sort().join('|')))).size;
+    c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>Your second brain</h1><div class="big">${dotnum(notes.length)}</div><div class="cap">${notes.length === 1 ? 'note' : 'notes'}, ${plural(lines, 'connection')}</div>${notes.length ? `<div class="slist">${recent().slice(0, 5).map(n => `<button data-note="${h(n.id)}">${h(n.title)}</button>`).join('')}</div>` : '<div class="hint first">Write a note, link it with [[name]], and your own map grows here.</div>'}<button class="cta" data-new>${ico('note')}New note</button>`;
+    return;
+  }
   if (gFocus === null) {
     const all = Object.keys(skillMap), n = all.filter(i => store.learned.has(i)).length, bars = 38, lit = Math.ceil(n / all.length * bars);
     c.innerHTML = `<h1>Every AI skill, mapped as one brain</h1><div class="big">${dotnum(C.total)}</div><div class="cap">free resources across ${all.length} skills</div><div class="meter" aria-hidden="true">${Array.from({ length: bars }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${Math.round(34 + 66 * Math.abs(Math.sin(i * .52) * Math.cos(i * .19)))}%"></i>`).join('')}</div><div class="hint">${n ? `${n} of ${all.length} skills learned.` : 'Pick a cluster to step inside it. Skills you learn light up here.'}</div>`;
@@ -507,16 +528,20 @@ function paintCard() {
     c.innerHTML = `<button class="round sm" data-close aria-label="Back to the full map">${ico('x')}</button><h1>${h(d.n)}</h1><div class="big">${dotnum(d.total)}</div><div class="cap">free materials</div><div class="slist">${d.s.map(s => `<button data-skill="${s.id}">${h(s.n)}<span>${num(s.c)}</span></button>`).join('')}</div><button class="cta" data-topic>Open topic</button>`;
   }
 }
-$('#gcard').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('close' in b.dataset) focusGraph(null); else openPanel(b.dataset.skill ? { type: 'skill', id: b.dataset.skill } : { type: 'disc', id: gFocus }); };
+$('#gcard').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('close' in b.dataset) brain ? setBrain(false) : focusGraph(null); else if (b.dataset.note) { editing = false; openPanel({ type: 'note', id: b.dataset.note, graph: true }); } else if ('new' in b.dataset) noteAction.add(); else openPanel(b.dataset.skill ? { type: 'skill', id: b.dataset.skill } : { type: 'disc', id: gFocus }); };
 function fit(anim = true) {
-  if (!g) return; const set = gFocus === null ? g.nodes : g.nodes.filter(n => n.d.i === gFocus); let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  if (!g) return; let set = gFocus !== null ? g.nodes.filter(n => n.d.i === gFocus) : brain ? g.nodes.filter(n => n.mine) : g.nodes; if (!set.length) set = g.nodes; let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
   for (const n of set) { a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x); d = Math.max(d, n.y); }
-  const phone = vw <= 760, box = $('#gcard').getBoundingClientRect(), left = phone ? 0 : 356, right = vw, top = phone ? Math.max(200, box.bottom) + (gFocus === null ? 26 : 12) : gFocus === null ? 62 : 70, bot = vh - (phone ? 104 : 108);
-  const pad = gFocus !== null ? 85 : phone ? 24 : 56, k = Math.min((right - left - pad * 2) / (c - a), (bot - top) / (d - b), gFocus === null ? 1.5 : 2.4);
+  const phone = vw <= 760, box = $('#gcard').getBoundingClientRect(), left = phone ? 0 : 356, right = vw, top = phone ? Math.max(200, box.bottom) + (gFocus === null ? 26 : 12) : gFocus === null ? 62 : 70, bot = vh - (phone ? 104 : 108) - (brain ? (phone ? 88 : 36) : 0);
+  const pad = gFocus !== null ? 85 : brain ? (phone ? 64 : 85) : phone ? 24 : 56, k = Math.min((right - left - pad * 2) / (c - a), (bot - top) / (d - b), gFocus === null ? 1.5 : 2.4);
   const to = { k, x: (left + right) / 2 - (a + c) / 2 * k, y: (top + bot) / 2 - (b + d) / 2 * k };
   if (anim && !calm.matches) camTo = to; else { cam = to; camTo = null; } kick();
 }
+function setBrain(on) {
+  brain = on; $('#gBrain').setAttribute('aria-pressed', on); gFocus = null; delete body.dataset.focus; hideTip(); g.touched = false; if (notesStale) syncNotes(); paintCard(); fit(); hue();
+}
 function focusGraph(i) {
+  if (brain) setBrain(false);
   gFocus = i; hideTip(); gHot = null; g.touched = i !== null;
   if (i === null) { delete body.dataset.focus; paintCard(); fit(); } else { body.dataset.focus = ''; target = pos = i; shown = i; paintCard(); fit(); }
   hue(); kick();
@@ -524,7 +549,6 @@ function focusGraph(i) {
 function setMode(m) {
   mode = m; body.dataset.mode = m; try { localStorage.setItem('ast-mode', m); } catch {}
   hideTip(); clearTimeout(swapT);
-  if (!g) buildGraph();
   if (m === 'graph') { gFocus = null; g.touched = false; delete body.dataset.focus; paintCard(); fit(false); }
   else { gFocus = null; delete body.dataset.focus; lift = 1; shown = -1; setFocus(mod(pos)); }
   paintTabs(); kick();
@@ -544,43 +568,49 @@ function halo(d) {
   if (halos[d.i]) return halos[d.i]; const c = halos[d.i] = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'), f = q.createRadialGradient(64, 64, 6, 64, 64, 64);
   f.addColorStop(0, `rgba(${d.rgb},.85)`); f.addColorStop(.35, `rgba(${d.rgb2},.34)`); f.addColorStop(1, `rgba(${d.rgb2},0)`); q.fillStyle = f; q.fillRect(0, 0, 128, 128); return c;
 }
+const orbs = {}; // the glossy dots, painted once per colour
+function orbOf(d) {
+  if (orbs[d.i]) return orbs[d.i]; const c = orbs[d.i] = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'), f = q.createRadialGradient(45, 35, 6.4, 64, 64, 64);
+  f.addColorStop(0, '#fff'); f.addColorStop(.4, d.c); f.addColorStop(1, d.c2); q.fillStyle = f; q.beginPath(); q.arc(64, 64, 64, 0, TAU); q.fill(); return c;
+}
+let widths = {}; // label widths, measured once
 function drawGraph() {
   const x = GX, k = cam.k, z = Math.max(.62, Math.min(1.7, Math.sqrt(k))), X = n => n.x * k + cam.x, Y = n => n.y * k + cam.y;
   const lit = n => gHot ? n === gHot || gHot.near.has(n) : gFocus === null || n.d.i === gFocus || (n.t === 'note' && [...n.near].some(m => m.d.i === gFocus));
   x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, vh); x.lineCap = 'round';
   for (const l of g.links) {
-    const a = l.source, b = l.target; if (!showMat && (l.t === 'm' || l.t === 'x')) continue;
-    const on = gHot ? a === gHot || b === gHot : gFocus === null || (l.t === 'n' ? lit(a) && lit(b) : a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on;
+    const a = l.source, b = l.target; if ((!showMat && (l.t === 'm' || l.t === 'x')) || (brain && !(a.mine && b.mine))) continue;
+    const on = gHot ? a === gHot || b === gHot : gFocus === null || (l.t === 'n' ? lit(a) && lit(b) : a.d.i === gFocus && b.d.i === gFocus), cross = l.t === 'dd' || l.t === 'x', strong = gHot && on, main = l.t === 'ds' || l.t === 'n';
     x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b));
-    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (l.t === 'ds' || l.t === 'n' ? .6 : .34) : .07})`;
-    x.lineWidth = strong ? 1.5 : l.t === 'ds' || l.t === 'n' ? 1.1 : .75; x.stroke();
+    x.strokeStyle = strong ? `rgba(${a.d.rgb},.95)` : cross ? `rgba(214,218,255,${on ? .13 : .03})` : `rgba(${a.d.rgb},${on ? (main ? .6 : .34) : .07})`;
+    x.lineWidth = strong ? 1.5 : main ? 1.1 : .75; x.stroke();
   }
   for (const n of g.nodes) {
-    if (n.t === 'mat' && !showMat) continue; const px = X(n), py = Y(n), r = n.r * z; if (px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
+    if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const px = X(n), py = Y(n), r = n.r * z; if (px < -40 || py < -40 || px > vw + 40 || py > vh + 40) continue;
     const on = lit(n), read = n.t === 'mat' && store.read.has(n.u), done = n.t === 'skill' && store.learned.has(n.s.id);
     if (on && (n === gHot || n.t !== 'mat')) { const q = r * (n.t === 'disc' ? 4.6 : n === gHot ? 6 : 3.4); x.globalAlpha = n === gHot ? .95 : n.t === 'disc' ? .62 : .4; x.drawImage(halo(n.d), px - q, py - q, q * 2, q * 2); }
     x.globalAlpha = on ? (n.t === 'mat' && !read ? .72 : 1) : .13;
-    if (n.t === 'disc' || n.t === 'note') { const f = x.createRadialGradient(px - r * .3, py - r * .45, r * .1, px, py, r); f.addColorStop(0, '#fff'); f.addColorStop(.4, n.d.c); f.addColorStop(1, n.d.c2); x.fillStyle = f; } else x.fillStyle = read ? '#fff' : n.d.c;
-    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+    if (n.t === 'disc' || n.t === 'note') x.drawImage(orbOf(n.d), px - r, py - r, r * 2, r * 2);
+    else { x.fillStyle = read ? '#fff' : n.d.c; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
     if (done) { x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.beginPath(); x.arc(px, py, r + 2.6, 0, TAU); x.stroke(); }
   }
   x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round'; const used = [];
   const label = (n, size, w, a) => {
-    const px = X(n); let py = Y(n) + n.r * z + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
-    const t = (n.t === 'mat' || n.t === 'note') && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = x.measureText(t).width / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
+    if (brain && !n.mine) return; const px = X(n); let py = Y(n) + n.r * z + 5; if (px < -60 || px > vw + 60 || py < 0 || py > vh) return; x.font = font(w, size);
+    const t = (n.t === 'mat' || n.t === 'note') && n.n.length > 38 ? n.n.slice(0, 36).trim() + '…' : n.n, m = (widths[size + t] ||= x.measureText(t).width) / 2 + 3; let box; const clash = () => { box = [px - m, py - 1, px + m, py + size + 2]; return n !== gHot && used.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]); };
     if (clash()) { py = Y(n) - n.r * z - size - 6; if (clash()) return; } used.push(box);
     x.globalAlpha = a; x.strokeStyle = 'rgba(5,5,7,.8)'; x.lineWidth = 3.5; x.strokeText(t, px, py); x.fillStyle = '#f4f4f8'; x.fillText(t, px, py);
   };
   if (gHot && gHot.t !== 'mat') label(gHot, 13, 600, 1);
   const small = vw < 700; for (const n of g.disc) if (n !== gHot) label(n, small ? 10.5 : 12.5, 600, lit(n) ? 1 : .22);
-  const sa = Math.max(0, Math.min(1, (k - .85) / .4)); for (const id in g.skill) { const n = g.skill[id], on = lit(n), f = on && (gFocus !== null || gHot); if (n !== gHot && (f || (sa && on))) label(n, 11, 500, f ? .95 : sa * .85); }
+  const sa = Math.max(0, Math.min(1, (k - .85) / .4)); for (const id in g.skill) { const n = g.skill[id], on = lit(n), f = on && (gFocus !== null || gHot || brain); if (n !== gHot && (f || (sa && on))) label(n, 11, 500, f ? .95 : sa * .85); }
   for (const id in g.note) { const n = g.note[id]; if (n !== gHot && (lit(n) ? notes.length <= 40 || k > 1.1 || gFocus !== null || gHot : gFocus === null && !gHot)) label(n, 11, 500, lit(n) ? .95 : .2); }
   if (showMat && k > 3) for (const n of g.nodes) if (n.t === 'mat' && lit(n)) label(n, 10, 400, .75);
   x.globalAlpha = 1;
 }
 function hitGraph(px, py, slack = 5) {
   let best = null, bd = 1e9; const z = Math.max(.62, Math.min(1.7, Math.sqrt(cam.k)));
-  for (const n of g.nodes) { if (n.t === 'mat' && !showMat) continue; const d = Math.hypot(n.x * cam.k + cam.x - px, n.y * cam.k + cam.y - py) - n.r * z; if (d < slack && d < bd) { bd = d; best = n; } }
+  for (const n of g.nodes) { if ((n.t === 'mat' && !showMat) || (brain && !n.mine)) continue; const d = Math.hypot(n.x * cam.k + cam.x - px, n.y * cam.k + cam.y - py) - n.r * z; if (d < slack && d < bd) { bd = d; best = n; } }
   return best;
 }
 const fingers = new Map(); let pinch = 0;
@@ -614,6 +644,7 @@ const gEnd = e => {
 };
 graph.addEventListener('pointerup', gEnd); graph.addEventListener('pointercancel', gEnd); graph.addEventListener('pointerleave', () => { if (!gDrag) { hideTip(); kick(); } });
 $('#gIn').onclick = () => zoomBy(1.5); $('#gOut').onclick = () => zoomBy(1 / 1.5); $('#gFit').onclick = () => { if (gFocus !== null) focusGraph(null); else { g.touched = false; fit(); } };
+$('#gBrain').onclick = () => setBrain(!brain);
 $('#gMat').onclick = e => { showMat = !showMat; e.currentTarget.setAttribute('aria-pressed', showMat); gHot = null; kick(); };
 
 /* ---------- find ---------- */
@@ -635,6 +666,7 @@ function search() {
     discs.forEach(d => d.s.forEach(k => { if (m(k.n + ' ' + d.n + ' ' + k.d)) hits.push({ n: k.n, sub: `${d.n} · ${num(k.c)} materials`, go: () => openPanel({ type: 'skill', id: k.id }) }); }));
     notes.forEach(n => { if (!m(n.title) && m(n.title + ' ' + n.body)) noteHit(n); });
     C.tools.forEach(t => { if (m(t.n + ' ' + t.k + ' ' + t.d)) hits.push({ n: t.n, sub: `Tool · ${t.p}`, url: t.u }); });
+    if (!names().has(NT.key(s)) && NT.key(s)) { const t = NT.cleanTitle(q.value); hits.push({ n: `Create note “${t}”`, sub: 'New note', go: () => addNote(t) }); }
     if (s.length > 1) {
       let n = 0; const seen = new Set();
       outer: for (const id in skillMap) for (const r of rows[id] || []) if (!seen.has(r[2]) && m(r[0] + ' ' + r[4])) { seen.add(r[2]); hits.push({ n: r[0], sub: `${r[1]} · ${skillMap[id].disc.n}`, url: r[2] }); if (++n >= 60) break outer; }
@@ -659,9 +691,10 @@ document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const n
 $('#brand').textContent = S.title; $('#brand').onclick = () => { setView('skills'); setMode('graph'); };
 $('#back').onclick = back; $('#find').onclick = () => openModal('#findModal');
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!closeModals()) panel ? back() : view === 'skills' && mode === 'graph' && gFocus !== null ? focusGraph(null) : view === 'contribute' && setView(body.dataset.last || 'skills'); return; }
+  if (e.key === 'Escape') { if (!closeModals()) panel ? back() : view === 'skills' && mode === 'graph' && brain ? setBrain(false) : view === 'skills' && mode === 'graph' && gFocus !== null ? focusGraph(null) : view === 'contribute' && setView(body.dataset.last || 'skills'); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName) || document.querySelector('.backdrop.on')) return;
   if (e.key.toLowerCase() === 'f') { e.preventDefault(); openModal('#findModal'); }
+  else if (e.key.toLowerCase() === 'n') { e.preventDefault(); noteAction.add(); }
   else if (view === 'skills' && mode === 'graph' && !panel) {
     if (/^Arrow/.test(e.key)) focusGraph(mod((gFocus ?? -1) + (/Right|Down/.test(e.key) ? 1 : -1)));
     else if (e.key === 'Enter' && e.target === body && gFocus !== null) openPanel({ type: 'disc', id: gFocus });
@@ -670,6 +703,16 @@ addEventListener('keydown', e => {
   else if (view === 'skills' && !panel && /^Arrow/.test(e.key)) { target = Math.round(target) + (/Right|Down/.test(e.key) ? 1 : -1); kick(); }
   else if (view === 'skills' && !panel && e.key === 'Enter' && e.target === body) openPanel({ type: 'disc', id: mod(pos) });
 });
-addEventListener('resize', resize); Promise.allSettled([300, 500, 600].map(w => document.fonts.load(`${w} 12px "Host Grotesk"`))).then(() => document.fonts.ready).then(() => { measure(); kick(); });
-paintTabs(); setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
+addEventListener('resize', resize); Promise.allSettled([300, 500, 600].map(w => document.fonts.load(`${w} 12px "Host Grotesk"`))).then(() => document.fonts.ready).then(() => { widths = {}; measure(); kick(); });
+// lay out the graph in short slices, so the loader keeps moving and the page never freezes
+async function boot() {
+  paintTabs(); buildGraph(); const ticks = calm.matches ? 300 : 110, box = $('#loadNum');
+  for (let i = 0; i < ticks;) {
+    const end = performance.now() + 20; do g.sim.tick(); while (++i < ticks && performance.now() < end);
+    box.innerHTML = dotnum(Math.round(C.total * i / ticks)); if (!document.hidden) await new Promise(r => setTimeout(r));
+  }
+  g.live = !calm.matches; booted = true; setFocus(0); resize(); setMode((() => { try { return localStorage.getItem('ast-mode'); } catch {} })() === 'wheel' ? 'wheel' : 'graph');
+  body.classList.add('ready');
+}
+boot();
 })();
