@@ -75,7 +75,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;opacity:0;visibility:hidden
 
 .panel{position:fixed;inset:0;z-index:20;visibility:hidden;opacity:0;transform:translateY(26px);transition:opacity .3s,transform .45s cubic-bezier(.2,.8,.2,1),visibility .3s;}
 [data-panel] canvas{opacity:0!important}[data-panel] .aurora{opacity:.45}
-[data-panel] .panel{visibility:visible;opacity:1;transform:none}
+[data-panel] .panel{visibility:visible;opacity:1;transform:none;transition:opacity .3s,transform .45s cubic-bezier(.2,.8,.2,1)} /* visible at once, so a new note can take focus */
 .panel-body{height:100%;overflow-y:auto;padding:88px max(24px,calc(50vw - 600px)) 130px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
 .hero{border-radius:44px;padding:34px 38px 34px;display:grid;grid-template-columns:1fr auto;gap:46px 30px;align-items:end;margin-bottom:34px}
 .hero h2{font:500 clamp(32px,4.6vw,60px)/1.02 var(--head);letter-spacing:-.04em;text-wrap:balance;max-width:14em}.hero .p-desc{font-size:14.5px;line-height:1.65;color:#dcd9e6;max-width:52ch;margin-top:14px}
