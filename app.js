@@ -765,7 +765,7 @@ async function boot() {
   paintTabs(); buildGraph(); const ticks = calm.matches ? 300 : 110, box = $('#loadNum');
   const t0 = performance.now(); let i = 0, seen = 0;
   while (seen < 1) {
-    const end = performance.now() + 12; while (i < ticks && performance.now() < end) { g.sim.tick(); i++; }
+    const end = performance.now() + (calm.matches ? 60 : 12); while (i < ticks && performance.now() < end) { g.sim.tick(); i++; }
     seen = calm.matches || document.hidden ? i / ticks : Math.min(i / ticks, (performance.now() - t0) / 2600); // long enough to see the tree grow
     window.SPROUT(seen, performance.now()); box.innerHTML = dotnum(Math.round(C.total * seen)); if (!document.hidden) await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 100); }); // the timer covers a tab hidden mid-way
   }
